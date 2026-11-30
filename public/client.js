@@ -44,7 +44,6 @@ async function loadSheets() {
       }
     }
   }
-  for (let v = 0; v < 3; v++) if (!out[`stone${v}`]) { const a = Art.stoneSprite(v); out[`stone${v}`] = { tex: PIXI.Texture.from(a.c), mask: null, ax: a.ax / a.w, ay: a.ay / a.h, scale: 1 / a.scale }; } // fallback until the sheet is re-baked with makeStone (baker/models.js)
   { const a = Art.millSprite(); out.mill = { tex: PIXI.Texture.from(a.c), mask: PIXI.Texture.from(a.m), ax: a.ax / a.w, ay: a.ay / a.h, scale: 1 / a.scale }; } // drawn in art.js (team-coloured sails via the mask), not baked
   return out;
 }
