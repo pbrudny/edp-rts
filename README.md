@@ -19,6 +19,7 @@ It is also a real game, and a fun one :)
 - **Peaceful mode** if you just want to build
 - **Watch the AI fight itself** at up to 8x speed
 - **Replays** of every game, with stats and charts at the end
+- **Save a single-player game** and continue it later from the menu
 - Original low-poly 3D art and sound made in code: no asset packs
 
 | Your village grows | Siege of an enemy town | The menu |
@@ -63,6 +64,7 @@ Every rule, number and AI behaviour is in the **[game guide](docs/GAME-GUIDE.md)
 | Move the camera | arrow keys, screen edges, or click the minimap |
 | Send selected units somewhere far | right-click the minimap |
 | Zoom | mouse wheel |
+| Save the game (single player) | Save button, F5 or Ctrl+S |
 
 ## Run it on your computer
 
@@ -104,7 +106,7 @@ The details are in [loop/README.md](loop/README.md). The story is in my article 
 
 ```
 shared/sim.js     all game rules and the AI (used by the server and the browser)
-server.js         HTTP + WebSocket server, rooms, replays, events to the broker
+server.js         HTTP + WebSocket server, rooms, replays, saves, events to the broker
 public/           the browser game: renderer, input, menus, sound
 baker/            low-poly 3D models, rendered into the sprite sheets in public/assets
 test-*.mjs        rule tests, replay test, multiplayer test

@@ -8,7 +8,7 @@ New to the game? Start with the [README](../README.md) for the basics and contro
 - [Resources](#resources) · [Units and counters](#units-and-counters) · [Ages](#ages) · [Walls, gates, towers](#walls-gates-towers) · [Market](#market-castle-age) · [Upgrades](#upgrades-researched-once-in-a-buildings-queue)
 - [Maps](#maps) · [Formations and stances](#formations-and-stances)
 - [Peaceful mode](#peaceful-mode) · [Teams](#teams) · [Multiplayer sessions](#multiplayer-sessions) · [Chat, pings, control groups](#chat-pings-control-groups)
-- [AI economy](#ai-economy) · [AI attack waves](#ai-attack-waves) · [Replays and stats](#replays-and-stats)
+- [AI economy](#ai-economy) · [AI attack waves](#ai-attack-waves) · [Replays and stats](#replays-and-stats) · [Saved games](#saved-games-single-player)
 
 ## Resources
 Four resources: food (berries, farms), wood (trees), gold (mines) and stone (quarries). Everyone starts with 200 food, 200 wood,
@@ -127,3 +127,18 @@ Games with at least one human and 1+ minute are saved to `$DATA_DIR/replays/<id>
 listed on the menu ("Recent games", `GET /api/replays`) and watchable at `/?replay=<id>` with 1-8x speed.
 Each replay stores a hash of `shared/sim.js`: after a rules change old replays are listed but can't be played back.
 The end screen shows per-player stats (units trained, kills, losses, resources gathered, upgrades) and charts of army size and resources over time.
+
+## Saved games (single player)
+Only single player (one human + AIs) can be saved; multiplayer games, AI battles and replays can't.
+- A save reuses the replay recording: `{id, version (sim.js hash), setup (seed, map, diff, ais, teams, peaceful, player name/colour,
+  players), tick, cmds, savedAt, summary}` in `$DATA_DIR/saves/<id>.json` (id: 8 random characters). Code: `shared/savegame.js`.
+- Save: the Save button in the top bar, F5 or Ctrl+S (`{t:"save"}`, reply `{t:"saved", id}`, toast "Game saved."). The sim pauses while the file is written.
+- Autosave: every 2 minutes of game time and when the player disconnects. One autosave per game, overwritten (a loaded game keeps its autosave).
+- Load: the menu's "Continue" list (map, difficulty, game time, date; Load and Delete). `{t:"load", id}` rebuilds the game from the setup and
+  re-applies the recorded commands tick by tick up to the saved tick (fast-forward without snapshots), then the game goes on live. Recording
+  continues, so later saves and the final replay are complete. A save made with another version of `sim.js` is refused
+  ("saved with an older version of the game").
+- Saves belong to the browser: their ids are kept in `localStorage` (`er-saves`) and the menu lists only those (`GET /api/saves?ids=...`);
+  nobody can list other people's saves. Each browser has a random token (`er-browser`); at most 20 saves per token (oldest removed),
+  and only that token can delete them (`DELETE /api/saves/<id>`, header `X-Owner`).
+- Determinism: saving at tick k, loading and playing on to tick N gives the same game as playing straight to N (`test-replay.mjs`).
