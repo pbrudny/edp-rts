@@ -274,6 +274,19 @@ export function makeGold(v) {
   }
   return g;
 }
+export function makeStone(v) {
+  const r = rnd(700 + v), g = new THREE.Group();
+  for (let i = 0; i < 8; i++) {
+    const rr = 0.2 + r() * 0.28, a = r() * 6.28, d = i ? 0.2 + r() * 0.35 : 0;
+    const m = mesh(jitter(new THREE.DodecahedronGeometry(rr, 0), 0.1, v * 11 + i), mat([0xbab6ae, 0xa8a49b, 0xc6c2b9, 0x9a968e][i % 4]));
+    m.position.set(Math.cos(a) * d, rr * 0.55, Math.sin(a) * d); m.rotation.set(r(), r(), r()); g.add(m);
+  }
+  for (let i = 0; i < 3; i++) { // a few quarried blocks
+    const b = box(0.16 + r() * 0.06, 0.1, 0.12, 0xb3aea4), a = r() * 6.28, d = 0.45 + r() * 0.15;
+    b.position.set(Math.cos(a) * d, 0.05, Math.sin(a) * d); b.rotation.y = r() * 3; g.add(b);
+  }
+  return g;
+}
 export function makeBerries(v) {
   const r = rnd(500 + v), g = new THREE.Group();
   for (let i = 0; i < 6; i++) { const b = mesh(jitter(new THREE.IcosahedronGeometry(0.17 + r() * 0.06, 1), 0.04, v * 5 + i), mat([0x2f5a26, 0x3a6a2e][i % 2])); const a = r() * 6.28, d = i ? 0.14 : 0; b.position.set(Math.cos(a) * d, 0.17 + r() * 0.08, Math.sin(a) * d); g.add(b); }
