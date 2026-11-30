@@ -7,12 +7,12 @@ const PIXI = window.PIXI;
 const $ = (id) => document.getElementById(id);
 const HW = 32, HH = 16; // half tile width/height in screen px (64 x 32 diamond)
 const iso = (x, y) => ({ x: (x - y) * HW, y: (x + y) * HH });
-const NAMES = { villager: "Villager", swordsman: "Swordsman", spearman: "Spearman", archer: "Archer", cavalry: "Cavalry", knight: "Knight", crossbowman: "Crossbowman", ram: "Battering ram", market: "Market", wall: "Wall", gate: "Gate", tower: "Tower", tc: "Town Centre", house: "House", barracks: "Barracks", storehouse: "Storehouse", farm: "Farm", workshop: "Workshop", gold: "Gold mine", berries: "Berry bush", stone: "Stone deposit" };
+const NAMES = { villager: "Villager", swordsman: "Swordsman", spearman: "Spearman", archer: "Archer", cavalry: "Cavalry", knight: "Knight", crossbowman: "Crossbowman", ram: "Battering ram", market: "Market", wall: "Wall", gate: "Gate", tower: "Tower", tc: "Town Centre", house: "House", barracks: "Barracks", storehouse: "Storehouse", farm: "Farm", mill: "Mill", workshop: "Workshop", gold: "Gold mine", berries: "Berry bush", stone: "Stone deposit" };
 for (const [id, t] of Object.entries(TECHS)) NAMES[id] = t.name;
 const TIPS = { swordsman: "All-rounder. Strong against spearmen and buildings.", spearman: "Cheap. Strong against cavalry.", archer: "Ranged. Strong against spearmen.", cavalry: "Fast and tough. Strong against archers and rams.", ram: "Only attacks buildings, but hits them very hard. Arrows barely hurt it; kill it in melee.", villager: "Gathers resources and builds.", knight: "Heavy cavalry. Strong against archers, crossbowmen and rams; weak against spearmen.", crossbowman: "Ranged, tougher than archers. Strong against spearmen.",
   wall: "Drag to draw a line of wall. Arrows barely scratch it; rams and swordsmen break it.", gate: "Your units and allies walk through, enemies can't. Place it on one of your wall pieces to swap it in.",
-  tower: "Shoots arrows at enemy units in range.", market: "Buy and sell food, wood and stone for gold, and send resources to allies." };
-const HOTKEYS = ["q", "w", "e", "r", "t", "y", "u", "i", "o"];
+  tower: "Shoots arrows at enemy units in range.", market: "Buy and sell food, wood and stone for gold, and send resources to allies.", mill: "Villagers drop food here (berries and farms). Researches Horse collar: farms hold 50% more food." };
+const HOTKEYS = ["q", "w", "e", "r", "t", "y", "u", "i", "o", "p"];
 const STANCES = [["aggressive", "Aggressive", "chase enemies in sight", "z"], ["defensive", "Defensive", "chase a bit, then return", "x"], ["stand", "Stand ground", "fight only in range", "c"]];
 const TINT = COLORS.map((c) => parseInt(c.slice(1), 16));
 
@@ -45,6 +45,7 @@ async function loadSheets() {
     }
   }
   for (let v = 0; v < 3; v++) { const a = Art.stoneSprite(v); out[`stone${v}`] = { tex: PIXI.Texture.from(a.c), mask: null, ax: a.ax / a.w, ay: a.ay / a.h, scale: 1 / a.scale }; } // drawn in art.js, not baked
+  { const a = Art.millSprite(); out.mill = { tex: PIXI.Texture.from(a.c), mask: PIXI.Texture.from(a.m), ax: a.ax / a.w, ay: a.ay / a.h, scale: 1 / a.scale }; } // drawn in art.js (team-coloured sails via the mask), not baked
   return out;
 }
 const sheetsReady = loadSheets().then((s) => (sheets = s));

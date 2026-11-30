@@ -13,10 +13,12 @@ New to the game? Start with the [README](../README.md) for the basics and contro
 ## Resources
 Four resources: food (berries, farms), wood (trees), gold (mines) and stone (quarries). Everyone starts with 200 food, 200 wood,
 100 gold and 100 stone. Villagers carry 10 (15 with Wheelbarrow) back to a drop site: the Town Centre takes everything, a Storehouse
-takes wood, gold and stone. Gather rates per villager: berries 0.9/s, farms 0.6/s, wood 0.75/s, gold and stone 0.65/s.
+takes wood, gold and stone, a Mill takes food. Villagers walk to the nearest drop site that takes what they carry. Gather rates per villager: berries 0.9/s, farms 0.6/s, wood 0.75/s, gold and stone 0.65/s.
 - Stone deposits (2x2, 600 stone, grey boulders): one beside every town centre, at the same spot mirrored to each corner (trees or water
   on that spot are cleared), plus 4 more around the middle. Gold mines (800): two near every start, 8 around the middle.
 - Stone pays for walls (5 wood + 5 stone a piece), gates (20 wood + 20 stone) and towers (50 wood + 100 stone).
+- Mill (2x2, 500 HP, 100 wood, 20 s): a food drop site to put next to berries or farms. Researches Horse collar.
+- Farms hold 300 food (450 with Horse collar). A farm is used up (removed) when its food runs out.
 
 ## Units and counters
 Damage = attack + bonus vs the target − armour (melee) or arrow armour (archers, crossbowmen, towers, town centres), at least 1.
@@ -53,6 +55,8 @@ surpluses and buys what it is short of.
 ## Upgrades (researched once, in a building's queue)
 Workshop: Forging (+2 melee attack), Fletching (+1 attack/range for archers and town centres), Chain mail (+1 armour/arrow armour for soldiers).
 Storehouse: Double-bit axe (+20% wood), Gold mining (+20% gold), Stone mining (`masonry`, +15% stone; 100 food + 75 wood). Town Centre: Wheelbarrow (carry 15, villagers 10% faster).
+Mill: Horse collar (`horsecollar`, 75 food + 75 wood, 25 s): farms hold 50% more food (450 instead of 300). New farms start with 450;
+farms already standing (also ones under construction) get +150 food when the research finishes (`HORSE_COLLAR`, `farmFood(techs)`).
 
 ## Maps
 Chosen in the menu (single player, AI battle, new lobby) or by the host in the lobby (`{t:"map", map}`). Same starts and resources, different terrain:
@@ -106,6 +110,8 @@ one farm (`FARM_CAP`); the rest go to another farm with room, or to wood/gold, a
 Stone only gets gatherers when it is needed (`STONE`): while normal/hard AIs save for their tower (one each, rebuilt if lost; in the
 Castle Age or while researching it) 10% of the villagers, and in the Castle Age 5% whenever the stock is below 100. Every 10 s one more
 villager is moved to stone if too few are on it; once there is enough, the stone gatherers go back to the other resources.
+Mill (`MILL`): once 6 villagers gather food (and there are 130 wood), the AI builds one mill next to the middle of the berries/farms they
+work, with the closest villager. It researches Horse collar there once it has 3 finished farms.
 Towers are built once 100 stone is in stock. Stone mining is researched only by AIs that build towers. Easy AIs never mine stone.
 
 ## AI attack waves

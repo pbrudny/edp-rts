@@ -32,8 +32,10 @@ export const KINDS = {
   gold:    { type: "resource", w: 2, h: 2, amount: 800, res: "gold" },
   berries: { type: "resource", w: 1, h: 1, amount: 150, res: "food" },
   stone:   { type: "resource", w: 2, h: 2, amount: 600, res: "stone" },
+  // added after the resources so the kind indices of the older kinds (snapshots, replays) stay the same
+  mill:       { type: "building", w: 2, h: 2, hp: 500, drop: ["food"], cost: { wood: 100 }, time: 20, researches: ["horsecollar"] },
 };
-export const BUILDABLE = ["house", "farm", "storehouse", "barracks", "wall", "gate", "workshop", "tower", "market"];
+export const BUILDABLE = ["house", "farm", "storehouse", "barracks", "wall", "gate", "workshop", "tower", "market", "mill"];
 export const AGES = ["", "Village Age", "Castle Age"];
 
 // upgrades: researched once per player in a building's queue, like training a unit (no population needed)
@@ -45,6 +47,7 @@ export const TECHS = {
   axes:        { name: "Double-bit axe", desc: "+20% wood gathering", cost: { food: 100, wood: 50 }, time: 20 },
   mining:      { name: "Gold mining", desc: "+20% gold gathering", cost: { food: 100, wood: 75 }, time: 20 },
   masonry:     { name: "Stone mining", desc: "+15% stone gathering", cost: { food: 100, wood: 75 }, time: 20 },
+  horsecollar: { name: "Horse collar", desc: "Farms hold 50% more food", cost: { food: 75, wood: 75 }, time: 25 },
   castle:      { name: "Castle Age", desc: "Advance to the Castle Age: Workshop, Tower, Market, Knight and Crossbowman. Needs a Barracks and a Storehouse.", cost: { food: 400, gold: 200 }, time: 50, needs: ["barracks", "storehouse"] },
 };
 // ages: 1 = Village Age, 2 = Castle Age (researched at the town centre)
@@ -75,9 +78,12 @@ export function stat(techs, kind, key) {
   return v;
 }
 const carryOf = (p) => (p.techs.wheelbarrow ? 15 : CARRY);
+export const HORSE_COLLAR = 0.5; // horse collar: +50% of a farm's food, for new farms and for the ones already standing
+export const farmFood = (techs) => KINDS.farm.food * (techs?.horsecollar ? 1 + HORSE_COLLAR : 1);
 const RATE = { berries: 0.9, farm: 0.6, wood: 0.75, gold: 0.65, stone: 0.65 };
 const FARM_CAP = 2; // AI: villagers per farm
 const REBALANCE = { every: 10, rich: 1000, poor: 150, move: 3 }; // AI: every 10 s, > 1000 of one resource and < 150 of another moves up to 3 gatherers
+const MILL = { gatherers: 6, collarFarms: 3 }; // AI: a mill once this many villagers gather food; horse collar once this many farms stand
 const STONE = { towers: 0.1, trickle: 0.05, low: 100 }; // AI: share of villagers on stone while saving for towers, and once the stock is below `low` in the Castle Age
 const DIFF = { easy: { gather: 0.75, wave: 10, think: 2.0 }, normal: { gather: 1.0, wave: 7, think: 1.0 }, hard: { gather: 1.3, wave: 6, think: 0.6 } };
 
@@ -331,7 +337,7 @@ export function command(s, pid, c) {
       if (!afford(p, k.cost) || !canPlace(s, c.kind, c.x, c.y)) return;
       pay(p, k.cost);
       const b = { id: s.nextId++, kind: c.kind, owner: pid, x: c.x, y: c.y, w: k.w, h: k.h, hp: Math.ceil(k.hp * 0.1), built: 0, queue: [], prog: 0, cool: 0 };
-      if (k.food) b.food = k.food;
+      if (k.food) b.food = farmFood(p.techs);
       s.ents.set(b.id, b); setOcc(s, b, b.id);
       for (const e of s.ents.values()) if (isUnit(e) && distToRect(e.x, e.y, b) === 0) { const f = nearestFree(s, e.x, e.y); e.x = f.x; e.y = f.y; e.path = null; }
       for (const u of units) if (u.kind === "villager") { setOrder(u, { type: "build", id: b.id }); u.buildQueue = null; }
@@ -484,6 +490,7 @@ function updateBuilding(s, b, pops) {
         b.queue.shift(); b.prog = 0;
         if (tech) {
           p.techs[item] = 1; p.stats.techs++;
+          if (item === "horsecollar") for (const f of s.ents.values()) if (f.kind === "farm" && f.owner === b.owner) f.food += KINDS.farm.food * HORSE_COLLAR;
           s.events.push({ type: "tech_researched", player: p.name, tech: item });
         } else {
           pops[b.owner].pop++;
@@ -763,7 +770,7 @@ function runAI(s, p) {
   const towerGoal = ai.diff === "easy" ? 0 : 1, towersLeft = Math.max(0, towerGoal - has("tower", true).length);
   for (const b of mine.filter((e) => isBuilding(e) && e.built >= 1 && KINDS[e.kind].researches)) {
     if (b.queue.length || (b.kind === "tc" && vills.length < 12)) continue;
-    const tech = KINDS[b.kind].researches.find((t) => !p.techs[t] && !researching(s, p.id, t) && unlocked(s, p.id, t) && (t !== "castle" || vills.length >= (ai.diff === "easy" ? 12 : 14)) && (t !== "masonry" || (towerGoal > 0 && ageOf(p.techs) >= 2)));
+    const tech = KINDS[b.kind].researches.find((t) => !p.techs[t] && !researching(s, p.id, t) && unlocked(s, p.id, t) && (t !== "castle" || vills.length >= (ai.diff === "easy" ? 12 : 14)) && (t !== "masonry" || (towerGoal > 0 && ageOf(p.techs) >= 2)) && (t !== "horsecollar" || has("farm").length >= MILL.collarFarms));
     if (tech && Object.entries(TECHS[tech].cost).every(([r, v]) => p.res[r] >= v + (tech === "castle" ? 0 : reserve))) command(s, p.id, { t: "train", id: b.id, kind: tech });
   }
   // economy
@@ -837,6 +844,13 @@ function runAI(s, p) {
     if (o) { setOrder(v, o); count[resOf(v) ?? res]++; }
   }
 
+  // mill: once enough villagers gather food, put one next to what they gather (berries or farms) so they stop walking to the town centre
+  if (count.food >= MILL.gatherers && !has("mill", true).length && p.res.wood >= KINDS.mill.cost.wood + 30) {
+    const food = vills.filter((v) => resOf(v) === "food").map((v) => s.ents.get(task(v).id));
+    const fx = food.reduce((a, e) => a + e.x + e.w / 2, 0) / food.length, fy = food.reduce((a, e) => a + e.y + e.h / 2, 0) / food.length;
+    const spot = findSpot(s, "mill", fx, fy, 1, 2), builder = vills.filter((v) => v.order?.type !== "build").sort((a, c) => Math.hypot(a.x - fx, a.y - fy) - Math.hypot(c.x - fx, c.y - fy) || a.id - c.id)[0];
+    if (spot && builder) command(s, p.id, { t: "build", ids: [builder.id], kind: "mill", x: spot.x, y: spot.y });
+  }
   // a building left half-done (builder killed, stuck or called away): send someone to finish it
   for (const b of mine.filter((e) => isBuilding(e) && e.built < 1 && e.kind !== "wall"))
     if (!vills.some((v) => v.order?.type === "build" && v.order.id === b.id)) {
