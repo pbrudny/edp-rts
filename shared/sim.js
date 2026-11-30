@@ -6,7 +6,7 @@ export const MAP = 80;
 export const CARRY = 10;
 export const MAX_POP = 60;
 export const COLORS = ["#3b82f6", "#ef4444", "#eab308", "#a855f7"];
-export const RES = ["food", "wood", "gold"];
+export const RES = ["food", "wood", "gold", "stone"];
 
 // armor = against melee, pierce = against arrows (archers, town centres). bonus = extra damage against a kind (or "building").
 export const KINDS = {
@@ -18,19 +18,20 @@ export const KINDS = {
   knight:    { type: "unit", hp: 150, atk: 10, range: 0.9, cd: 1.3, speed: 3.1, armor: 2, pierce: 2, cost: { food: 80, gold: 85 }, time: 22, sight: 8, bonus: { archer: 6, crossbowman: 5, ram: 12 }, age: 2 },
   crossbowman: { type: "unit", hp: 40, atk: 6, range: 5.5, cd: 1.8, speed: 2.1, armor: 0, pierce: 1, cost: { wood: 35, gold: 45 }, time: 16, sight: 7, bonus: { spearman: 3 }, age: 2 },
   ram:       { type: "unit", hp: 200, atk: 60, range: 0.9, cd: 3, speed: 1.2, armor: 0, pierce: 8, cost: { wood: 160, gold: 70 }, time: 24, sight: 5, siege: true },
-  tc:         { type: "building", w: 3, h: 3, hp: 1400, pop: 5, drop: ["food", "wood", "gold"], atk: 5, range: 7, cd: 2, trains: ["villager"], researches: ["wheelbarrow", "castle"], time: 60, cost: { wood: 400, gold: 150 } },
+  tc:         { type: "building", w: 3, h: 3, hp: 1400, pop: 5, drop: ["food", "wood", "gold", "stone"], atk: 5, range: 7, cd: 2, trains: ["villager"], researches: ["wheelbarrow", "castle"], time: 60, cost: { wood: 400, gold: 150 } },
   house:      { type: "building", w: 2, h: 2, hp: 350, pop: 5, cost: { wood: 30 }, time: 12 },
   barracks:   { type: "building", w: 3, h: 3, hp: 700, cost: { wood: 150 }, time: 30, trains: ["swordsman", "spearman", "archer", "cavalry", "knight", "crossbowman"] },
-  storehouse: { type: "building", w: 2, h: 2, hp: 450, drop: ["wood", "gold"], cost: { wood: 100 }, time: 18, researches: ["axes", "mining"] },
+  storehouse: { type: "building", w: 2, h: 2, hp: 450, drop: ["wood", "gold", "stone"], cost: { wood: 100 }, time: 18, researches: ["axes", "mining", "masonry"] },
   farm:       { type: "building", w: 2, h: 2, hp: 120, cost: { wood: 60 }, time: 10, food: 300 },
   workshop:   { type: "building", w: 3, h: 3, hp: 650, cost: { wood: 175, gold: 50 }, time: 35, trains: ["ram"], researches: ["forging", "fletching", "chainmail"], age: 2 },
   market:     { type: "building", w: 3, h: 3, hp: 600, cost: { wood: 175 }, time: 35, age: 2 },
   // walls and gates are "minor": they don't keep a player alive. Arrows barely scratch them; rams and swordsmen break them
-  wall:       { type: "building", w: 1, h: 1, hp: 300, armor: 3, pierce: 10, cost: { wood: 8 }, time: 4, minor: true },
-  gate:       { type: "building", w: 1, h: 1, hp: 450, armor: 3, pierce: 10, cost: { wood: 30 }, time: 10, minor: true },
-  tower:      { type: "building", w: 2, h: 2, hp: 700, armor: 2, pierce: 6, atk: 6, range: 7, cd: 1.5, cost: { wood: 100, gold: 100 }, time: 40, age: 2 },
+  wall:       { type: "building", w: 1, h: 1, hp: 300, armor: 3, pierce: 10, cost: { wood: 5, stone: 5 }, time: 4, minor: true },
+  gate:       { type: "building", w: 1, h: 1, hp: 450, armor: 3, pierce: 10, cost: { wood: 20, stone: 20 }, time: 10, minor: true },
+  tower:      { type: "building", w: 2, h: 2, hp: 700, armor: 2, pierce: 6, atk: 6, range: 7, cd: 1.5, cost: { wood: 50, stone: 100 }, time: 40, age: 2 },
   gold:    { type: "resource", w: 2, h: 2, amount: 800, res: "gold" },
   berries: { type: "resource", w: 1, h: 1, amount: 150, res: "food" },
+  stone:   { type: "resource", w: 2, h: 2, amount: 600, res: "stone" },
 };
 export const BUILDABLE = ["house", "farm", "storehouse", "barracks", "wall", "gate", "workshop", "tower", "market"];
 export const AGES = ["", "Village Age", "Castle Age"];
@@ -43,6 +44,7 @@ export const TECHS = {
   wheelbarrow: { name: "Wheelbarrow", desc: "Villagers carry 15 instead of 10 and walk 10% faster", cost: { food: 150, wood: 75 }, time: 30 },
   axes:        { name: "Double-bit axe", desc: "+20% wood gathering", cost: { food: 100, wood: 50 }, time: 20 },
   mining:      { name: "Gold mining", desc: "+20% gold gathering", cost: { food: 100, wood: 75 }, time: 20 },
+  masonry:     { name: "Stone mining", desc: "+15% stone gathering", cost: { food: 100, wood: 75 }, time: 20 },
   castle:      { name: "Castle Age", desc: "Advance to the Castle Age: Workshop, Tower, Market, Knight and Crossbowman. Needs a Barracks and a Storehouse.", cost: { food: 400, gold: 200 }, time: 50, needs: ["barracks", "storehouse"] },
 };
 // ages: 1 = Village Age, 2 = Castle Age (researched at the town centre)
@@ -55,8 +57,10 @@ export function unlocked(s, pid, item) {
   for (const need of TECHS[item]?.needs ?? []) if (![...s.ents.values()].some((e) => e.owner === pid && e.kind === need && e.built >= 1)) return false;
   return true;
 }
-// market: gold price of 100 food / wood. Buying raises it, selling lowers it; selling pays 75%
+// market: gold price of 100 food / wood / stone. Buying raises it, selling lowers it; selling pays 75%
 export const MARKET = { start: 100, step: 6, min: 30, max: 300, sellCut: 0.75, tributeCut: 0.2 };
+export const TRADE = ["food", "wood", "stone"];
+const newMarket = () => Object.fromEntries(TRADE.map((r) => [r, MARKET.start]));
 const MELEE = ["swordsman", "spearman", "cavalry", "knight"], SOLDIERS = ["swordsman", "spearman", "archer", "cavalry", "knight", "crossbowman"], ARROWS = ["archer", "crossbowman", "tc", "tower"];
 export const costOf = (item) => (KINDS[item] ?? TECHS[item]).cost;
 export const timeOf = (item) => (KINDS[item] ?? TECHS[item]).time;
@@ -71,9 +75,10 @@ export function stat(techs, kind, key) {
   return v;
 }
 const carryOf = (p) => (p.techs.wheelbarrow ? 15 : CARRY);
-const RATE = { berries: 0.9, farm: 0.6, wood: 0.75, gold: 0.65 };
+const RATE = { berries: 0.9, farm: 0.6, wood: 0.75, gold: 0.65, stone: 0.65 };
 const FARM_CAP = 2; // AI: villagers per farm
 const REBALANCE = { every: 10, rich: 1000, poor: 150, move: 3 }; // AI: every 10 s, > 1000 of one resource and < 150 of another moves up to 3 gatherers
+const STONE = { towers: 0.1, trickle: 0.05, low: 100 }; // AI: share of villagers on stone while saving for towers, and once the stock is below `low` in the Castle Age
 const DIFF = { easy: { gather: 0.75, wave: 10, think: 2.0 }, normal: { gather: 1.0, wave: 7, think: 1.0 }, hard: { gather: 1.3, wave: 6, think: 0.6 } };
 
 // ------------------------------------------------------------------ helpers
@@ -188,8 +193,8 @@ export function createGame({ seed = Date.now() % 1e9, players, peaceful = false,
     tile: new Uint8Array(MAP * MAP), wood: new Float32Array(MAP * MAP), occ: new Int32Array(MAP * MAP),
     ents: new Map(), events: [], fx: [], treeChanges: [],
     players: players.map((p, i) => ({ id: i, name: p.name, color: COLORS[i], team: Number.isInteger(p.team) ? p.team : i, ai: p.ai ? { diff: p.ai, think: 0, wave: 0 } : null,
-      res: { food: 200, wood: 200, gold: 100 }, alive: true, techs: {},
-      stats: { trained: 0, villagers: 0, military: 0, killed: 0, lost: 0, gathered: 0, food: 0, wood: 0, gold: 0, built: 0, techs: 0 } })),
+      res: { food: 200, wood: 200, gold: 100, stone: 100 }, alive: true, techs: {},
+      stats: { trained: 0, villagers: 0, military: 0, killed: 0, lost: 0, gathered: 0, food: 0, wood: 0, gold: 0, stone: 0, built: 0, techs: 0 } })),
   };
   // free for all: opposite corners first. With teams, teammates get neighbouring corners
   const teams = s.players.map((p) => p.team);
@@ -241,9 +246,14 @@ export function createGame({ seed = Date.now() % 1e9, players, peaceful = false,
     for (let n = 0; n < 3; n++) spawnUnit(s, "villager", pid, sx + (n - 1) * 1.2, sy + 2.5);
     const bx = sx + (sx < 40 ? 5 : -5), by = sy + (sy < 40 ? -3 : 3);
     for (let n = 0; n < 6; n++) place("berries", bx + (n % 3), by + ((n / 3) | 0));
+    // stone: the same spot for every start, mirrored to each corner (towards the map edge, beside the town centre); trees and water there are cleared
+    const mx = sx < 40 ? 1 : -1, my = sy < 40 ? 1 : -1, qx = sx - 5 * mx - (mx < 0 ? 1 : 0), qy = sy + 4 * my - (my < 0 ? 1 : 0);
+    for (let j = -1; j <= 2; j++) for (let i = -1; i <= 2; i++) if (qx + i > 0 && qy + j > 0 && qx + i < MAP - 1 && qy + j < MAP - 1) { s.tile[idx(s, qx + i, qy + j)] = 0; s.wood[idx(s, qx + i, qy + j)] = 0; }
+    place("stone", qx, qy);
     placeNear("gold", sx, sy, 6, 8); placeNear("gold", sx, sy, 10, 13);
   });
   for (let n = 0; n < 8; n++) placeNear("gold", MAP / 2, MAP / 2, 4, 30);
+  for (let n = 0; n < 4; n++) placeNear("stone", MAP / 2, MAP / 2, 6, 26);
   for (let n = 0; n < 6; n++) { const c = placeNear("berries", MAP / 2, MAP / 2, 6, 30); if (c) for (let m = 0; m < 3; m++) place("berries", c.x + 1 + m % 2, c.y + (m >> 1)); }
   s.events.push({ type: "game_started", players: s.players.map((p) => ({ name: p.name, ai: p.ai?.diff ?? null })), seed });
   return s;
@@ -345,10 +355,10 @@ export function command(s, pid, c) {
       s.events.push({ type: "building_placed", player: p.name, building: "wall", pieces: ids.length });
       break;
     }
-    case "trade": { // market: buy or sell 100 food/wood for gold
+    case "trade": { // market: buy or sell 100 food/wood/stone for gold
       const m = mine(c.id), res = c.res;
-      if (!m || m.kind !== "market" || m.built < 1 || (res !== "food" && res !== "wood")) return;
-      p.market ??= { food: MARKET.start, wood: MARKET.start };
+      if (!m || m.kind !== "market" || m.built < 1 || !TRADE.includes(res)) return;
+      p.market ??= newMarket();
       const price = p.market[res];
       if (c.buy) { if (p.res.gold < price) return; p.res.gold -= price; p.res[res] += 100; p.market[res] = Math.min(MARKET.max, price + MARKET.step); }
       else { if (p.res[res] < 100) return; p.res[res] -= 100; p.res.gold += Math.floor(price * MARKET.sellCut); p.market[res] = Math.max(MARKET.min, price - MARKET.step); }
@@ -445,11 +455,11 @@ export function step(s) {
   }
 }
 
-// one point per player every 10 s for the end-of-game charts: [villagers, army, food, wood, gold gathered so far]
+// one point per player every 10 s for the end-of-game charts: [villagers, army, food, wood, gold, stone gathered so far]
 function sample(s) {
   const n = s.players.map(() => [0, 0]);
   for (const e of s.ents.values()) if (e.owner >= 0 && isUnit(e)) n[e.owner][e.kind === "villager" ? 0 : 1]++;
-  s.timeline.push({ t: Math.round(s.time), p: s.players.map((p, i) => [n[i][0], n[i][1], p.stats.food, p.stats.wood, p.stats.gold]) });
+  s.timeline.push({ t: Math.round(s.time), p: s.players.map((p, i) => [n[i][0], n[i][1], p.stats.food, p.stats.wood, p.stats.gold, p.stats.stone]) });
 }
 export function gameStats(s) {
   return { time: Math.round(s.time), winner: s.winner, winTeam: s.winTeam ?? null, peaceful: s.peaceful, players: s.players.map((p) => ({ name: p.name, color: p.color, team: p.team, ai: p.ai?.diff ?? null, alive: p.alive, ...p.stats, techs: Object.keys(p.techs) })), timeline: s.timeline };
@@ -667,7 +677,7 @@ function updateUnit(s, u) {
         }
         if (approach(s, u, { rect: t }, 1.0)) {
           u.anim = "gather"; u.face = Math.atan2(t.y + t.h / 2 - u.y, t.x + t.w / 2 - u.x);
-          const amt = RATE[t.kind === "farm" ? "farm" : t.kind === "berries" ? "berries" : "gold"] * mult * (t.kind === "gold" && p.techs.mining ? 1.2 : 1) * TICK;
+          const amt = RATE[t.kind] * mult * (t.kind === "gold" && p.techs.mining ? 1.2 : t.kind === "stone" && p.techs.masonry ? 1.15 : 1) * TICK;
           u.carry = { type: res, amt: (u.carry?.amt ?? 0) + amt };
           if (t.kind === "farm") t.food -= amt; else t.amount -= amt;
         }
@@ -750,9 +760,10 @@ function runAI(s, p) {
 
   // upgrades (economy and military), keeping a reserve so units still get trained
   const reserve = ai.diff === "easy" ? 150 : ai.diff === "normal" ? 60 : 0;
+  const towerGoal = ai.diff === "easy" ? 0 : 1, towersLeft = Math.max(0, towerGoal - has("tower", true).length);
   for (const b of mine.filter((e) => isBuilding(e) && e.built >= 1 && KINDS[e.kind].researches)) {
     if (b.queue.length || (b.kind === "tc" && vills.length < 12)) continue;
-    const tech = KINDS[b.kind].researches.find((t) => !p.techs[t] && !researching(s, p.id, t) && unlocked(s, p.id, t) && (t !== "castle" || vills.length >= (ai.diff === "easy" ? 12 : 14)));
+    const tech = KINDS[b.kind].researches.find((t) => !p.techs[t] && !researching(s, p.id, t) && unlocked(s, p.id, t) && (t !== "castle" || vills.length >= (ai.diff === "easy" ? 12 : 14)) && (t !== "masonry" || (towerGoal > 0 && ageOf(p.techs) >= 2)));
     if (tech && Object.entries(TECHS[tech].cost).every(([r, v]) => p.res[r] >= v + (tech === "castle" ? 0 : reserve))) command(s, p.id, { t: "train", id: b.id, kind: tech });
   }
   // economy
@@ -764,7 +775,7 @@ function runAI(s, p) {
   else if (vills.length >= 10 && !has("storehouse", true).length) build("storehouse");
   else if (age >= 2 && has("barracks").length && !has("workshop", true).length) build("workshop");
   else if (age >= 2 && vills.length >= 16 && !has("market", true).length) build("market");
-  else if (age >= 2 && ai.diff !== "easy" && has("tower", true).length < (ai.diff === "hard" ? 3 : 2) && p.res.gold > 160 && !building("tower")) build("tower");
+  else if (age >= 2 && ai.diff !== "easy" && towersLeft > 0 && p.res.stone >= KINDS.tower.cost.stone && !building("tower")) build("tower");
   else if (has("barracks").length && has("barracks", true).length < 2 && vills.length >= 15 && p.res.wood > 250) build("barracks");
   // farms when berries near base run out
   const berriesNear = [...s.ents.values()].some((e) => e.kind === "berries" && distToRect(bx, by, e) < 12);
@@ -791,26 +802,36 @@ function runAI(s, p) {
     if (best?.kind === "farm") farmLoad.set(best.id, (farmLoad.get(best.id) ?? 0) + 1);
     return best ? { type: "gather", id: best.id } : null;
   };
-  const findRes = (v, res) => res === "food" ? findFood(v) : nearestResource(s, v, res, bx, by, 18) ?? (res === "gold" ? nearestResource(s, v, "gold", bx, by, 45) : nearestResource(s, v, "wood", v.x, v.y, 25) ?? nearestResource(s, v, "wood", bx, by, 45));
+  const findRes = (v, res) => res === "food" ? findFood(v) : nearestResource(s, v, res, bx, by, 18) ?? (res === "gold" || res === "stone" ? nearestResource(s, v, res, bx, by, 45) : nearestResource(s, v, "wood", v.x, v.y, 25) ?? nearestResource(s, v, "wood", bx, by, 45));
 
-  // shares of the villagers per resource, shifted by the stockpiles: less on what piles up, more on what is short
-  const want = { food: 0.45, wood: 0.3, gold: 0.25 };
+  // shares of the villagers per resource, shifted by the stockpiles: less on what piles up, more on what is short.
+  // stone only when it is needed: for the towers still to build (Castle Age, or on the way), and a trickle in the Castle Age once it runs low
+  const towerTime = towersLeft > 0 && (ageOf(p.techs) >= 2 || researching(s, p.id, "castle"));
+  const want = { food: 0.45, wood: 0.3, gold: 0.25, stone: towerTime && p.res.stone < KINDS.tower.cost.stone * towersLeft ? STONE.towers : ageOf(p.techs) >= 2 && p.res.stone < STONE.low ? STONE.trickle : 0 };
   for (const r of RES) want[r] *= p.res[r] > 1500 ? 0.3 : p.res[r] > 800 ? 0.6 : p.res[r] < 150 ? 1.6 : 1;
-  const count = { food: 0, wood: 0, gold: 0 };
+  const needed = RES.filter((r) => want[r] > 0);
+  const count = { food: 0, wood: 0, gold: 0, stone: 0 };
   for (const v of vills) { const r = resOf(v); if (r) count[r]++; }
   // periodic rebalance: a big surplus of one resource while another runs short moves a few gatherers over
   if (s.time - (ai.rebalanced ?? 0) >= REBALANCE.every) {
     ai.rebalanced = s.time;
-    const rich = RES.reduce((a, r) => (p.res[r] > p.res[a] ? r : a)), poor = RES.reduce((a, r) => (p.res[r] < p.res[a] ? r : a));
+    const rich = RES.reduce((a, r) => (p.res[r] > p.res[a] ? r : a)), poor = needed.reduce((a, r) => (p.res[r] < p.res[a] ? r : a));
     if (p.res[rich] > REBALANCE.rich && p.res[poor] < REBALANCE.poor && count[rich] > 1)
       for (const v of vills.filter((v) => resOf(v) === rich).slice(0, Math.min(REBALANCE.move, count[rich] - 1))) {
         const o = findRes(v, poor); if (!o) break;
         setOrder(v, o); count[rich]--; count[poor]++;
       }
+    // stone wanted but too few on it: move one gatherer over from the resource most above its share
+    if (want.stone > 0 && count.stone < Math.round(want.stone * vills.length)) {
+      const from = ["food", "wood", "gold"].reduce((a, r) => (count[r] / vills.length - want[r] > count[a] / vills.length - want[a] ? r : a));
+      const v = count[from] > 1 && vills.find((v) => resOf(v) === from && v.order?.type !== "return"), o = v && findRes(v, "stone");
+      if (o) { setOrder(v, o); count[from]--; count.stone++; }
+    } else if (want.stone === 0 && count.stone > 0) // enough stone: its gatherers go back to the other resources (assigned below)
+      for (const v of vills.filter((v) => resOf(v) === "stone" && v.order?.type !== "return")) { setOrder(v, null); count.stone--; }
   }
   // assign idle villagers by need
   for (const v of vills.filter((v) => !v.order)) {
-    const res = RES.reduce((a, r) => (count[r] / Math.max(1, vills.length) - want[r] < count[a] / Math.max(1, vills.length) - want[a] ? r : a), "food");
+    const res = needed.reduce((a, r) => (count[r] / Math.max(1, vills.length) - want[r] < count[a] / Math.max(1, vills.length) - want[a] ? r : a), "food");
     // near the base first; once that runs dry, further out (a storehouse follows the workers, see below)
     let o = findRes(v, res) ?? nearestResource(s, v, "wood", v.x, v.y, 25) ?? nearestResource(s, v, "wood", bx, by, 45) ?? nearestResource(s, v, "gold", bx, by, 45);
     if (o) { setOrder(v, o); count[resOf(v) ?? res]++; }
@@ -824,15 +845,15 @@ function runAI(s, p) {
     }
   // workers walking far to drop off: put a storehouse next to them
   if (!building("storehouse") && p.res.wood >= KINDS.storehouse.cost.wood + 40) {
-    const far = vills.find((v) => { const o = v.order?.type === "return" ? v.resume : v.order; if (!o || (o.type !== "tree" && s.ents.get(o.id)?.kind !== "gold")) return false;
-      const at = o.type === "tree" ? { x: o.x, y: o.y, w: 1, h: 1 } : s.ents.get(o.id), d = dropsite(s, { owner: p.id, x: at.x, y: at.y }, o.type === "tree" ? "wood" : "gold");
+    const far = vills.find((v) => { const o = v.order?.type === "return" ? v.resume : v.order; if (!o || (o.type !== "tree" && s.ents.get(o.id)?.kind !== "gold" && s.ents.get(o.id)?.kind !== "stone")) return false;
+      const at = o.type === "tree" ? { x: o.x, y: o.y, w: 1, h: 1 } : s.ents.get(o.id), d = dropsite(s, { owner: p.id, x: at.x, y: at.y }, o.type === "tree" ? "wood" : at.kind);
       return !d || distToRect(at.x + 0.5, at.y + 0.5, d) > 12; });
     if (far) { const o = far.order?.type === "return" ? far.resume : far.order, at = o.type === "tree" ? o : s.ents.get(o.id); build("storehouse", { x: Math.round(at.x), y: Math.round(at.y) }); }
   }
   // market: turn a big surplus into gold, or gold into what is missing
   const market = has("market")[0];
   if (market) {
-    p.market ??= { food: MARKET.start, wood: MARKET.start };
+    p.market ??= newMarket();
     for (const r of ["food", "wood"]) {
       if (p.res[r] > 900 && p.res.gold < 300) command(s, p.id, { t: "trade", id: market.id, res: r, buy: false });
       else if (r === "wood" && p.res.wood > 600 && p.res.food < 100 && p.res.gold < p.market.food) command(s, p.id, { t: "trade", id: market.id, res: "wood", buy: false }); // wood -> gold -> food
@@ -945,7 +966,7 @@ export function snapshot(s, pid) {
   const me = s.players[pid];
   return {
     t: "s", tick: s.tick, time: Math.round(s.time), peaceful: s.peaceful,
-    me: pid, techs: me ? Object.keys(me.techs) : [], market: me ? (me.market ?? { food: MARKET.start, wood: MARKET.start }) : null, res: me ? { food: Math.floor(me.res.food), wood: Math.floor(me.res.wood), gold: Math.floor(me.res.gold), ...popOf(s, pid) } : null,
+    me: pid, techs: me ? Object.keys(me.techs) : [], market: me ? (me.market ?? newMarket()) : null, res: me ? { food: Math.floor(me.res.food), wood: Math.floor(me.res.wood), gold: Math.floor(me.res.gold), stone: Math.floor(me.res.stone), ...popOf(s, pid) } : null,
     players: s.players.map((p) => ({ name: p.name, color: p.color, team: p.team, alive: p.alive, ai: p.ai?.diff ?? null })),
     ents, fx: s.fx.filter((f) => seen(f[0], f[1]) || seen(f[2], f[3])), trees: s.treeChanges, over: s.over, winner: s.winner, winTeam: s.winTeam ?? null,
     vis: bits(vis), ex: s.tick % 10 === 1 ? bits(ex) : undefined,

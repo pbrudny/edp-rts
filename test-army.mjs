@@ -99,7 +99,7 @@ function field() {
   const farm = [...s.ents.values()].find((e) => e.owner === 1 && e.kind === "farm");
   farm.built = 1; farm.hp = KINDS.farm.hp;
   command(s, 1, { t: "target", ids: vills.map((v) => v.id), id: farm.id });
-  p.res = { food: 5000, wood: 20, gold: 500 };
+  p.res = { food: 5000, wood: 20, gold: 500, stone: 500 };
   run(s, 240); // 24 s: more than one rebalance period
   const on = (v) => { const o = v.order?.type === "return" ? v.resume : v.order; return o; };
   const onFarm = vills.filter((v) => on(v)?.type === "gather" && on(v).id === farm.id).length, onWood = vills.filter((v) => on(v)?.type === "tree").length;

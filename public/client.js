@@ -1,5 +1,5 @@
 // Ember Realms client: PixiJS (WebGL) isometric renderer + HUD + input. Server is authoritative.
-import { KINDS, COLORS, TECHS, BUILDABLE, AGES, MARKET, MAPS, ageOf, line, stat, costOf, timeOf } from "/shared/sim.js";
+import { KINDS, COLORS, TECHS, BUILDABLE, AGES, MARKET, MAPS, RES, TRADE, ageOf, line, stat, costOf, timeOf } from "/shared/sim.js";
 import * as Art from "/art.js";
 import * as Sfx from "/sfx.js";
 
@@ -7,11 +7,11 @@ const PIXI = window.PIXI;
 const $ = (id) => document.getElementById(id);
 const HW = 32, HH = 16; // half tile width/height in screen px (64 x 32 diamond)
 const iso = (x, y) => ({ x: (x - y) * HW, y: (x + y) * HH });
-const NAMES = { villager: "Villager", swordsman: "Swordsman", spearman: "Spearman", archer: "Archer", cavalry: "Cavalry", knight: "Knight", crossbowman: "Crossbowman", ram: "Battering ram", market: "Market", wall: "Wall", gate: "Gate", tower: "Tower", tc: "Town Centre", house: "House", barracks: "Barracks", storehouse: "Storehouse", farm: "Farm", workshop: "Workshop", gold: "Gold mine", berries: "Berry bush" };
+const NAMES = { villager: "Villager", swordsman: "Swordsman", spearman: "Spearman", archer: "Archer", cavalry: "Cavalry", knight: "Knight", crossbowman: "Crossbowman", ram: "Battering ram", market: "Market", wall: "Wall", gate: "Gate", tower: "Tower", tc: "Town Centre", house: "House", barracks: "Barracks", storehouse: "Storehouse", farm: "Farm", workshop: "Workshop", gold: "Gold mine", berries: "Berry bush", stone: "Stone deposit" };
 for (const [id, t] of Object.entries(TECHS)) NAMES[id] = t.name;
 const TIPS = { swordsman: "All-rounder. Strong against spearmen and buildings.", spearman: "Cheap. Strong against cavalry.", archer: "Ranged. Strong against spearmen.", cavalry: "Fast and tough. Strong against archers and rams.", ram: "Only attacks buildings, but hits them very hard. Arrows barely hurt it; kill it in melee.", villager: "Gathers resources and builds.", knight: "Heavy cavalry. Strong against archers, crossbowmen and rams; weak against spearmen.", crossbowman: "Ranged, tougher than archers. Strong against spearmen.",
   wall: "Drag to draw a line of wall. Arrows barely scratch it; rams and swordsmen break it.", gate: "Your units and allies walk through, enemies can't. Place it on one of your wall pieces to swap it in.",
-  tower: "Shoots arrows at enemy units in range.", market: "Buy and sell food and wood for gold, and send resources to allies." };
+  tower: "Shoots arrows at enemy units in range.", market: "Buy and sell food, wood and stone for gold, and send resources to allies." };
 const HOTKEYS = ["q", "w", "e", "r", "t", "y", "u", "i", "o"];
 const STANCES = [["aggressive", "Aggressive", "chase enemies in sight", "z"], ["defensive", "Defensive", "chase a bit, then return", "x"], ["stand", "Stand ground", "fight only in range", "c"]];
 const TINT = COLORS.map((c) => parseInt(c.slice(1), 16));
@@ -44,6 +44,7 @@ async function loadSheets() {
       }
     }
   }
+  for (let v = 0; v < 3; v++) { const a = Art.stoneSprite(v); out[`stone${v}`] = { tex: PIXI.Texture.from(a.c), mask: null, ax: a.ax / a.w, ay: a.ay / a.h, scale: 1 / a.scale }; } // drawn in art.js, not baked
   return out;
 }
 const sheetsReady = loadSheets().then((s) => (sheets = s));
@@ -478,7 +479,7 @@ addEventListener("mouseup", (e) => {
   if (mode?.build === "wall" && mode.from && e.button === 0) {
     const pts = wallLine(), [x2, y2] = pts.at(-1), free = pts.filter(([x, y]) => canPlaceClient("wall", x, y)).length;
     if (!free) toast("Can't build a wall there.");
-    else if (!canAfford(KINDS.wall.cost)) toast(`Not enough wood (${KINDS.wall.cost.wood} per piece).`);
+    else if (!canAfford(KINDS.wall.cost)) toast(`Not enough resources (${costText(KINDS.wall.cost)} per piece).`);
     else { cmd({ t: "wall", ids: myUnits().filter((u) => kindOf(u) === "villager").map((u) => u[0]), x: mode.from.x, y: mode.from.y, x2, y2 }); Sfx.play("hammer", 0.7); }
     mode = e.shiftKey ? { build: "wall" } : null;
     return;
@@ -573,13 +574,13 @@ function updateHud() {
   $("clock").textContent = fmtClock(snap.time);
   $("age").textContent = me >= 0 ? AGES[myAge()] : "";
   const r = snap.res; if (!r) { renderInfo(selected()); return; }
-  $("rFood").textContent = r.food; $("rWood").textContent = r.wood; $("rGold").textContent = r.gold;
+  $("rFood").textContent = r.food; $("rWood").textContent = r.wood; $("rGold").textContent = r.gold; $("rStone").textContent = r.stone;
   $("rPop").textContent = `${r.pop}/${r.cap}`; $("rPop").style.color = r.pop >= r.cap ? "var(--bad)" : "";
   $("clock").textContent = fmtClock(snap.time);
   $("players").innerHTML = snap.players.map((p, i) => `<span class="${p.alive ? "" : "dead"}"><b style="background:${p.color}"></b>${esc(p.name)}${i === me ? " (you)" : me >= 0 && ally(i, me) ? " (ally)" : ""}${teamGame() && !snap.peaceful ? ` <small style="color:var(--muted)">T${p.team + 1}</small>` : ""}</span>`).join("");
   renderGroups();
   const s = selected();
-  const key = s.map((e) => e[0] + ":" + (isUnitE(e) ? e[9] ?? 0 : JSON.stringify(e[8]) + e[6])).join() + "|" + r.food + r.wood + r.gold + "|" + snap.techs + JSON.stringify(snap.market);
+  const key = s.map((e) => e[0] + ":" + (isUnitE(e) ? e[9] ?? 0 : JSON.stringify(e[8]) + e[6])).join() + "|" + r.food + r.wood + r.gold + r.stone + "|" + snap.techs + JSON.stringify(snap.market);
   renderInfo(s);
   if (key !== lastCmdKey) { lastCmdKey = key; renderCmds(); }
 }
@@ -598,7 +599,7 @@ function renderInfo(s) {
     const techs = e[2] === me ? Object.fromEntries(snap.techs.map((t) => [t, 1])) : {}, st = (key) => stat(techs, kind, key);
     html += `<div class="hpbar"><div style="width:${Math.max(0, Math.min(100, (e[5] / k.hp) * 100))}%"></div></div><div class="sub">HP ${e[5]}/${k.hp}${k.atk ? ` · attack ${st("atk")}` : ""}${k.type === "unit" ? ` · armour ${st("armor")}/${st("pierce")}` : ""}${k.range > 2 ? ` · range ${st("range")}` : ""}</div>`;
     if (TIPS[kind]) html += `<div class="sub">${TIPS[kind]}</div>`;
-    if (k.type === "unit" && e[6] >= 0) html += `<div class="sub">Carrying ${["food", "wood", "gold"][e[6]]}</div>`;
+    if (k.type === "unit" && e[6] >= 0) html += `<div class="sub">Carrying ${RES[e[6]]}</div>`;
     if (k.type === "building" && e[6] < 100) html += `<div class="sub">Under construction: ${e[6]}%</div>`;
     if (kind === "farm" && e[6] >= 100) html += `<div class="sub">${e[7]} food left</div>`;
   }
@@ -647,15 +648,15 @@ function renderCmds() {
   const done = (kb.researches ?? []).filter((t) => snap.techs.includes(t));
   if (done.length) { const n = document.createElement("small"); n.style.cssText = "color:var(--muted);width:100%"; n.textContent = "Researched: " + done.map((t) => NAMES[t]).join(", "); box.append(n); }
   if (kind === "market") { // trade buttons + sending resources to allies
-    const mk = snap.market ?? { food: MARKET.start, wood: MARKET.start };
-    ["food", "wood"].forEach((r, i) => {
+    const mk = snap.market ?? Object.fromEntries(TRADE.map((r) => [r, MARKET.start]));
+    TRADE.forEach((r, i) => {
       add(`Buy 100 ${r}`, `${mk[r]} gold`, HOTKEYS[i * 2], () => cmd({ t: "trade", id: b[0], res: r, buy: true }), snap.res.gold >= mk[r]);
       add(`Sell 100 ${r}`, `+${Math.floor(mk[r] * MARKET.sellCut)} gold`, HOTKEYS[i * 2 + 1], () => cmd({ t: "trade", id: b[0], res: r, buy: false }), snap.res[r] >= 100);
     });
     const mates = snap.players.map((p, i) => ({ p, i })).filter(({ p, i }) => i !== me && p.alive && ally(i, me));
     for (const { p, i } of mates) {
       const row = document.createElement("div"); row.className = "queue"; row.innerHTML = `<small style="color:var(--muted)">Send 100 to <b class="dot" style="background:${p.color}"></b>${esc(p.name)} (${Math.round(MARKET.tributeCut * 100)}% lost):</small>`;
-      for (const r of ["food", "wood", "gold"]) { const bt = document.createElement("button"); bt.textContent = r; bt.disabled = snap.res[r] < 100; bt.onclick = () => { cmd({ t: "tribute", id: b[0], to: i, res: r }); toast(`Sent 100 ${r} to ${p.name}.`); }; row.append(bt); }
+      for (const r of RES) { const bt = document.createElement("button"); bt.textContent = r; bt.disabled = snap.res[r] < 100; bt.onclick = () => { cmd({ t: "tribute", id: b[0], to: i, res: r }); toast(`Sent 100 ${r} to ${p.name}.`); }; row.append(bt); }
       box.append(row);
     }
   }
@@ -719,6 +720,7 @@ app.ticker.add(() => {
             sp.hitFrame = true;
             const hx = s.x + Math.cos(e[8]) * 8 - Math.sin(e[8]) * 8, hy = s.y - 8;
             if (act === 3) { burst(hx, hy, 3, 0xc9a774, 0.6, 0.5); Sfx.play("hammer", hearing(s) * 0.6, 220); }
+            else if (e[6] === 3 || nearKind(p, "stone")) { burst(hx, hy, 4, 0xa9a59c, 0.5, 0.5); Sfx.play("mine", hearing(s) * 0.5, 220); }
             else if (e[6] === 2 || nearKind(p, "gold")) { burst(hx, hy, 4, 0xf2c84b, 0.4, 0.5); Sfx.play("mine", hearing(s) * 0.5, 220); }
             else if (nearTree(p)) { burst(hx, hy, 4, 0x8a5a30, 0.5, 0.6); Sfx.play("chop", hearing(s) * 0.6, 200); }
           }
@@ -803,7 +805,7 @@ function drawGhost() {
     if (ghostSprite) ghostSprite.visible = false;
     const pts = wallLine(); let n = 0;
     for (const [x, y] of pts) { const ok = canPlaceClient("wall", x, y), col = ok ? 0x6fbf73 : 0xe0674f; n += ok; const q = [iso(x, y), iso(x + 1, y), iso(x + 1, y + 1), iso(x, y + 1)]; ghostG.lineStyle(1, col, 0.8); ghostG.beginFill(col, 0.3); ghostG.drawPolygon(q.flatMap((p) => [p.x, p.y])); ghostG.endFill(); }
-    $("toast").textContent = `Wall: ${n} pieces, ${n * KINDS.wall.cost.wood} wood${mode.from ? "" : " · press and drag"}`; $("toast").classList.add("on"); clearTimeout(toast.h); toast.h = setTimeout(() => $("toast").classList.remove("on"), 300);
+    $("toast").textContent = `Wall: ${n} pieces, ${costText(Object.fromEntries(Object.entries(KINDS.wall.cost).map(([r, v]) => [r, n * v])))}${mode.from ? "" : " · press and drag"}`; $("toast").classList.add("on"); clearTimeout(toast.h); toast.h = setTimeout(() => $("toast").classList.remove("on"), 300);
     return;
   }
   const w = screenToWorld(mouse.x, mouse.y), k = KINDS[mode.build];
@@ -834,7 +836,7 @@ function drawMinimap() {
   if (fogCtx) mctx.drawImage(fogCtx.canvas, 0, 0);
   for (const e of snap.ents) {
     const k = KINDS[kindOf(e)];
-    mctx.fillStyle = e[2] >= 0 ? COLORS[e[2]] : kindOf(e) === "gold" ? "#f2c84b" : "#d6404f";
+    mctx.fillStyle = e[2] >= 0 ? COLORS[e[2]] : kindOf(e) === "gold" ? "#f2c84b" : kindOf(e) === "stone" ? "#b9b4aa" : "#d6404f";
     if (k.type === "unit") mctx.fillRect(e[3] / 100 - 0.8, e[4] / 100 - 0.8, 1.6, 1.6); else mctx.fillRect(e[3], e[4], k.w, k.h);
   }
   mctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -899,13 +901,13 @@ else {
 // ------------------------------------------------------------------ end-of-game stats (table + two line charts)
 function showStats(m) {
   const P = m.players, fmt = (n) => Math.round(n).toLocaleString();
-  const rows = P.map((p, i) => `<tr><th scope="row"><b class="dot" style="background:${p.color}"></b>${esc(p.name)}${i === me ? " (you)" : ""}</th><td>${m.peaceful ? (p.ai ? "Ally" : "Builder") : m.winTeam != null && p.team === m.winTeam ? "Winner" : p.alive ? "—" : "Defeated"}</td><td>${p.villagers}</td><td>${p.military}</td><td>${p.killed}</td><td>${p.lost}</td><td>${fmt(p.food)}</td><td>${fmt(p.wood)}</td><td>${fmt(p.gold)}</td><td>${p.techs.length}</td></tr>`).join("");
+  const rows = P.map((p, i) => `<tr><th scope="row"><b class="dot" style="background:${p.color}"></b>${esc(p.name)}${i === me ? " (you)" : ""}</th><td>${m.peaceful ? (p.ai ? "Ally" : "Builder") : m.winTeam != null && p.team === m.winTeam ? "Winner" : p.alive ? "—" : "Defeated"}</td><td>${p.villagers}</td><td>${p.military}</td><td>${p.killed}</td><td>${p.lost}</td><td>${fmt(p.food)}</td><td>${fmt(p.wood)}</td><td>${fmt(p.gold)}</td><td>${fmt(p.stone ?? 0)}</td><td>${p.techs.length}</td></tr>`).join("");
   const T = m.timeline;
   const legend = `<div class="legend">${P.map((p) => `<span><b class="dot" style="background:${p.color}"></b>${esc(p.name)}</span>`).join("")}</div>`;
   $("stats").innerHTML = `
-    <table class="stats"><thead><tr><th scope="col">Player</th><th scope="col">Result</th><th scope="col">Villagers</th><th scope="col">Soldiers</th><th scope="col">Kills</th><th scope="col">Losses</th><th scope="col">Food</th><th scope="col">Wood</th><th scope="col">Gold</th><th scope="col">Upgrades</th></tr></thead><tbody>${rows}</tbody></table>
-    <small style="color:var(--muted)">Villagers and soldiers trained; food, wood and gold gathered over the whole game.</small>
-    ${T.length > 1 ? legend + `<div class="charts">${chart("Army size", T, (pt, i) => pt.p[i][1], P)}${chart("Resources gathered", T, (pt, i) => pt.p[i][2] + pt.p[i][3] + pt.p[i][4], P)}</div>` : ""}
+    <table class="stats"><thead><tr><th scope="col">Player</th><th scope="col">Result</th><th scope="col">Villagers</th><th scope="col">Soldiers</th><th scope="col">Kills</th><th scope="col">Losses</th><th scope="col">Food</th><th scope="col">Wood</th><th scope="col">Gold</th><th scope="col">Stone</th><th scope="col">Upgrades</th></tr></thead><tbody>${rows}</tbody></table>
+    <small style="color:var(--muted)">Villagers and soldiers trained; food, wood, gold and stone gathered over the whole game.</small>
+    ${T.length > 1 ? legend + `<div class="charts">${chart("Army size", T, (pt, i) => pt.p[i][1], P)}${chart("Resources gathered", T, (pt, i) => pt.p[i][2] + pt.p[i][3] + pt.p[i][4] + (pt.p[i][5] ?? 0), P)}</div>` : ""}
     ${m.replay && !replayId ? `<div class="row" style="justify-content:center"><button id="watchRep">Watch the replay</button><button id="copyRep">Copy replay link</button></div>` : ""}`;
   $("stats").querySelectorAll("figure").forEach(hoverChart);
   if ($("watchRep")) { $("watchRep").onclick = () => (location.href = `/?replay=${m.replay}`); $("copyRep").onclick = () => { navigator.clipboard?.writeText(`${location.origin}/?replay=${m.replay}`); toast("Replay link copied."); }; }

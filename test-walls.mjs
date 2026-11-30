@@ -7,7 +7,7 @@ const all = (s, kind, owner) => [...s.ents.values()].filter((e) => e.kind === ki
 
 // --- walls ring + gate + breach
 const s = createGame({ seed: 5, players: [{ name: "A" }, { name: "B" }] });
-Object.assign(s.players[1].res, { food: 5000, wood: 5000, gold: 5000 });
+Object.assign(s.players[1].res, { food: 5000, wood: 5000, gold: 5000, stone: 5000 });
 const tc = all(s, "tc", 1)[0], cx = tc.x + 1, cy = tc.y + 1, r = 6, vills = () => all(s, "villager", 1).map((e) => e.id);
 const corners = [[cx - r, cy - r], [cx + r, cy - r], [cx + r, cy + r], [cx - r, cy + r]];
 for (let i = 0; i < 4; i++) { const [a, b] = [corners[i], corners[(i + 1) % 4]]; command(s, 1, { t: "wall", ids: vills(), x: a[0], y: a[1], x2: b[0], y2: b[1] }); run(s, 1200); }
@@ -25,7 +25,7 @@ for (let n = 0; n < 1500 && !hit; n++) { step(s); hit = tc.hp < KINDS.tc.hp; }
 check(`enemy swordsmen break through the wall (${w0 - all(s, "wall").length} broken) and reach the town centre`, hit && all(s, "wall").length < w0);
 // --- ages and market
 const g = createGame({ seed: 7, players: [{ name: "A" }, { name: "B", team: 0 }, { name: "C" }] });
-const p = g.players[0]; Object.assign(p.res, { food: 3000, wood: 3000, gold: 3000 });
+const p = g.players[0]; Object.assign(p.res, { food: 3000, wood: 3000, gold: 3000, stone: 3000 });
 const spot = (kind, cx, cy) => { for (let r = 3; r < 15; r++) for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++) if (canPlace(g, kind, cx + i, cy + j) && canPlace(g, "house", cx + i - 1, cy + j - 1)) return { x: cx + i, y: cy + j }; };
 const build = (kind) => { const at = spot(kind, gtc.x + 1, gtc.y + 1); command(g, 0, { t: "build", ids: gv(), kind, ...at }); };
 const gv = () => all(g, "villager", 0).map((e) => e.id), gtc = all(g, "tc", 0)[0];
@@ -48,4 +48,30 @@ const enemyFood = g.players[2].res.food; command(g, 0, { t: "tribute", id: mk.id
 check("no tribute to enemies", g.players[2].res.food === enemyFood);
 const bk = all(g, "barracks", 0)[0]; command(g, 0, { t: "train", id: bk.id, kind: "knight" }); run(g, 240);
 check("knight trained in Castle Age", all(g, "knight", 0).length === 1);
+// --- stone: deposits, mining, costs, research, market
+let fair = true, middle = true;
+for (const map of ["lakes", "plains", "forest", "river"]) for (const seed of [1, 2, 3]) for (const n of [2, 4]) {
+  const m = createGame({ seed, map, players: Array.from({ length: n }, (_, i) => ({ name: "P" + i })) });
+  const near = all(m, "tc").map((t) => Math.min(...all(m, "stone").map((d) => Math.hypot(d.x + 1 - (t.x + 1.5), d.y + 1 - (t.y + 1.5)))));
+  if (!near.every((d) => d < 9 && Math.abs(d - near[0]) < 1e-9)) fair = false;
+  if (all(m, "stone").length < n + 3) middle = false;
+}
+check("a stone deposit at the same distance from every start, on all four maps", fair);
+check("a few more stone deposits in the middle", middle);
+const q = createGame({ seed: 3, players: [{ name: "A" }, { name: "B" }] }), qp = q.players[0], qtc = all(q, "tc", 0)[0];
+check("players start with 100 stone", qp.res.stone === 100);
+const home = all(q, "stone").sort((a, b) => Math.hypot(a.x - qtc.x, a.y - qtc.y) - Math.hypot(b.x - qtc.x, b.y - qtc.y))[0];
+const miners = all(q, "villager", 0).map((e) => e.id); command(q, 0, { t: "target", ids: miners, id: home.id }); run(q, 600);
+check(`villagers mine stone and drop it at the town centre (${qp.res.stone - 100} stone)`, qp.res.stone > 150 && qp.stats.stone > 50 && home.amount < KINDS.stone.amount);
+Object.assign(qp.res, { wood: 1000, stone: 0 });
+command(q, 0, { t: "wall", ids: miners, x: qtc.x - 3, y: qtc.y + 6, x2: qtc.x + 3, y2: qtc.y + 6 });
+check("walls cost stone: none placed without it", !all(q, "wall", 0).length);
+qp.res.stone = 12; command(q, 0, { t: "wall", ids: miners, x: qtc.x - 3, y: qtc.y + 6, x2: qtc.x + 3, y2: qtc.y + 6 });
+check("a wall piece costs 5 wood + 5 stone", all(q, "wall", 0).length === 2 && qp.res.stone === 2 && qp.res.wood === 990);
+const st0 = p.res.stone, gp0 = p.res.gold; command(g, 0, { t: "trade", id: mk.id, res: "stone", buy: false });
+check("market sells 100 stone for gold", p.res.stone === st0 - 100 && p.res.gold === gp0 + 75 && p.market.stone < 100);
+const sh = all(g, "storehouse", 0)[0]; command(g, 0, { t: "train", id: sh.id, kind: "masonry" }); run(g, 210);
+check("Stone mining researched at the storehouse", !!p.techs.masonry);
+const ts0 = p.res.stone; build("tower");
+check("a tower costs 100 stone", all(g, "tower", 0).length === 1 && p.res.stone === ts0 - 100);
 process.exit(ok ? 0 : 1);

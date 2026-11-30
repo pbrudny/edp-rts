@@ -225,6 +225,28 @@ export function goldSprite(seed) {
   }
   const S = { c, w, h, ox: -4, oy: -12 }; cache.set(key, S); return S;
 }
+// stone deposit: a pile of grey boulders for the isometric view (the client uses it as the `stone0..2` frames).
+// ax, ay = the footprint centre inside the canvas (logical px); the canvas is drawn at `scale`.
+export function stoneSprite(seed) {
+  const key = "stone" + (seed % 3);
+  if (cache.has(key)) return cache.get(key);
+  const w = 92, h = 66, ax = 46, ay = 42, c = canvas(w * SCALE, h * SCALE), g = c.getContext("2d"); g.scale(SCALE, SCALE);
+  g.fillStyle = "rgba(0,0,0,.3)"; g.beginPath(); g.ellipse(ax + 4, ay + 6, 40, 15, 0, 0, 7); g.fill();
+  // back to front so the nearer boulders overlap the ones behind
+  const rocks = [[-14, -10, 13], [10, -12, 12], [-26, 0, 10], [26, -2, 11], [-2, -2, 15], [-16, 10, 11], [14, 8, 12], [32, 10, 7], [-32, 12, 6]];
+  for (const [i, [dx, dy, r0]] of rocks.entries()) {
+    const x = ax + dx + (hash(seed, i) - 0.5) * 4, y = ay + dy + (hash(i, seed) - 0.5) * 3, r = r0 * (0.9 + hash(seed, i + 9) * 0.2);
+    const rg = g.createRadialGradient(x - r * 0.45, y - r * 0.6, 1.5, x, y, r * 1.15);
+    const tone = 150 + hash(seed, i + 3) * 30;
+    rg.addColorStop(0, `rgb(${tone + 40},${tone + 38},${tone + 32})`); rg.addColorStop(0.55, `rgb(${tone - 22},${tone - 24},${tone - 28})`); rg.addColorStop(1, `rgb(${tone - 75},${tone - 76},${tone - 80})`);
+    g.fillStyle = rg; g.beginPath();
+    for (let a = 0; a < 8; a++) { const ang = (a / 8) * Math.PI * 2, rr = r * (0.82 + hash(seed + i, a) * 0.3), px = x + Math.cos(ang) * rr, py = y + Math.sin(ang) * rr * (ang > Math.PI ? 0.95 : 0.6); a ? g.lineTo(px, py) : g.moveTo(px, py); }
+    g.closePath(); g.fill();
+    g.strokeStyle = "rgba(40,38,34,.35)"; g.lineWidth = 0.8; g.stroke();
+    g.strokeStyle = "rgba(60,58,52,.45)"; g.beginPath(); g.moveTo(x - r * 0.3, y - r * 0.2); g.lineTo(x + r * 0.1, y + r * 0.1); g.lineTo(x + r * 0.35, y - r * 0.05); g.stroke(); // crack
+  }
+  const S = { c, w, h, ax, ay, scale: SCALE }; cache.set(key, S); return S;
+}
 export function berrySprite(seed) {
   const key = "berry" + (seed % 4);
   if (cache.has(key)) return cache.get(key);
