@@ -26,13 +26,17 @@ function runGame({ createGame, step, KINDS }, job) {
     const s = createGame({ seed: job.seed, map: job.map, players });
     const trained = {}, lost = {}, firstAttack = {};
     let maxTick = 0, at15 = null;
-    // per-player state: resources, villagers, army, real buildings (walls/gates don't count), techs
+    // per-player state: resources, villagers, army, real buildings (walls/gates don't count), techs,
+    // and finished buildings per kind (walls/gates included, unfinished foundations not), keys sorted
     const state = () => s.players.map((p) => {
       const mine = [...s.ents.values()].filter((e) => e.owner === p.id);
       const units = mine.filter((e) => KINDS[e.kind].type === "unit");
+      const byKind = {};
+      for (const e of mine) if (KINDS[e.kind].type === "building" && e.built >= 1) byKind[e.kind] = (byKind[e.kind] ?? 0) + 1;
       return { seat: p.id, ai: p.ai?.diff, alive: p.alive, res: Object.fromEntries(Object.entries(p.res).map(([k, v]) => [k, Math.round(v)])),
         villagers: units.filter((e) => e.kind === "villager").length, army: units.filter((e) => e.kind !== "villager").length,
-        buildings: mine.filter((e) => KINDS[e.kind].type === "building" && !KINDS[e.kind].minor).length, techs: Object.keys(p.techs).length };
+        buildings: mine.filter((e) => KINDS[e.kind].type === "building" && !KINDS[e.kind].minor).length, techs: Object.keys(p.techs).length,
+        buildingsByKind: Object.fromEntries(Object.keys(byKind).sort().map((k) => [k, byKind[k]])) };
     });
     const t0 = performance.now();
     while (!s.over && s.time < job.minutes * 60) {
