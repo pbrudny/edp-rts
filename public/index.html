@@ -6,7 +6,7 @@
 <title>Ember Realms</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@700;900&family=Atkinson+Hyperlegible:wght@400;700&display=swap">
 <style>
-:root { --ink: #f3ead7; --muted: #b7a98c; --panel: rgba(28, 22, 16, .92); --edge: #6b5537; --gold: #e8b64c; --food: #e0674f; --wood: #9c6b3c; --goldres: #f2c84b; --ok: #6fbf73; --bad: #e0674f;
+:root { --ink: #f3ead7; --muted: #b7a98c; --panel: rgba(28, 22, 16, .92); --edge: #6b5537; --gold: #e8b64c; --food: #e0674f; --wood: #9c6b3c; --goldres: #f2c84b; --stone: #b9b4aa; --ok: #6fbf73; --bad: #e0674f;
   --display: "Cinzel", Georgia, serif; --body: "Atkinson Hyperlegible", system-ui, sans-serif; color-scheme: dark; }
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; overflow: hidden; background: #14110c; color: var(--ink); font: 14px/1.4 var(--body); user-select: none; }
@@ -99,6 +99,7 @@ table.stats thead th { color: var(--muted); font-weight: 700; }
   <span class="res" title="Food"><i style="background:var(--food)"></i><span id="rFood">0</span></span>
   <span class="res" title="Wood"><i style="background:var(--wood)"></i><span id="rWood">0</span></span>
   <span class="res" title="Gold"><i style="background:var(--goldres)"></i><span id="rGold">0</span></span>
+  <span class="res" title="Stone"><i style="background:var(--stone)"></i><span id="rStone">0</span></span>
   <span class="res" title="Population"><svg width="14" height="14" viewBox="0 0 14 14"><circle cx="7" cy="4" r="3" fill="#f3ead7"/><path d="M1 14c0-4 3-6 6-6s6 2 6 6z" fill="#f3ead7"/></svg><span id="rPop">0/0</span></span>
   </span>
   <label id="speedCtl" hidden>Speed <select id="speed"><option value="1">1x</option><option value="2" selected>2x</option><option value="4">4x</option><option value="8">8x</option></select></label>
@@ -118,7 +119,7 @@ table.stats thead th { color: var(--muted); font-weight: 700; }
 <div class="overlay" id="menu">
   <div class="card" id="menuCard">
     <h1 class="keep">Ember Realms</h1>
-    <p class="keep" style="text-align:center">Gather food, wood and gold. Grow your village, raise an army, and burn every enemy building to the ground.</p>
+    <p class="keep" style="text-align:center">Gather food, wood, gold and stone. Grow your village, raise an army, and burn every enemy building to the ground.</p>
     <div class="keep" id="loginBox" hidden>
       <p style="text-align:center;margin-bottom:10px">Sign in with your GitHub account to play.</p>
       <p id="loginErr" hidden style="text-align:center;color:#e07a5f;margin-bottom:10px">GitHub sign-in didn't work. Please try again.</p>
