@@ -74,4 +74,27 @@ const sh = all(g, "storehouse", 0)[0]; command(g, 0, { t: "train", id: sh.id, ki
 check("Stone mining researched at the storehouse", !!p.techs.masonry);
 const ts0 = p.res.stone; build("tower");
 check("a tower costs 100 stone", all(g, "tower", 0).length === 1 && p.res.stone === ts0 - 100);
+// --- mill: food drop site + Horse collar
+const m = createGame({ seed: 3, players: [{ name: "A" }, { name: "B" }] }), mp = m.players[0], mtc = all(m, "tc", 0)[0];
+Object.assign(mp.res, { food: 1000, wood: 1000 });
+const bush = all(m, "berries").sort((a, b) => Math.hypot(a.x - mtc.x, a.y - mtc.y) - Math.hypot(b.x - mtc.x, b.y - mtc.y))[0];
+const mspot = (() => { for (let r = 1; r < 8; r++) for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++) { const x = bush.x + i, y = bush.y + j; if (Math.hypot(x + 1 - mtc.x - 1.5, y + 1 - mtc.y - 1.5) > 5 && canPlace(m, "mill", x, y)) return { x, y }; } })();
+const mv = all(m, "villager", 0).map((e) => e.id);
+command(m, 0, { t: "build", ids: mv, kind: "mill", ...mspot }); run(m, 300);
+const mill = all(m, "mill", 0)[0];
+check("a villager can build a mill (100 wood)", mill?.built >= 1 && mp.res.wood === 900);
+const v0 = m.ents.get(mv[0]); command(m, 0, { t: "target", ids: [v0.id], id: bush.id });
+let dropped = null; const f0 = mp.res.food;
+for (let n = 0; n < 600 && dropped === null; n++) { step(m); if (mp.res.food > f0) dropped = { mill: Math.hypot(v0.x - mill.x - 1, v0.y - mill.y - 1), tc: Math.hypot(v0.x - mtc.x - 1.5, v0.y - mtc.y - 1.5) }; }
+check(`berry gatherer drops food at the nearby mill, not the town centre (${dropped?.mill.toFixed(1)} from the mill, ${dropped?.tc.toFixed(1)} from the TC)`, dropped && dropped.mill < dropped.tc);
+const fspot = (() => { for (let r = 3; r < 12; r++) for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++) if (canPlace(m, "farm", mtc.x + i, mtc.y + j)) return { x: mtc.x + i, y: mtc.y + j }; })();
+command(m, 0, { t: "build", ids: [mv[1]], kind: "farm", ...fspot });
+const farm1 = all(m, "farm", 0)[0];
+check("a farm starts with 300 food", farm1?.food === 300);
+command(m, 0, { t: "train", id: mill.id, kind: "horsecollar" }); run(m, 260);
+check("Horse collar researched at the mill", !!mp.techs.horsecollar);
+check(`Horse collar: an existing farm gets +50% food (${farm1.food.toFixed(0)})`, farm1.food > 400 && farm1.food <= 450);
+const fspot2 = (() => { for (let r = 3; r < 12; r++) for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++) if (canPlace(m, "farm", mtc.x + i, mtc.y + j)) return { x: mtc.x + i, y: mtc.y + j }; })();
+command(m, 0, { t: "build", ids: [mv[2]], kind: "farm", ...fspot2 });
+check("Horse collar: a new farm holds 450 food", all(m, "farm", 0).at(-1)?.food === 450);
 process.exit(ok ? 0 : 1);

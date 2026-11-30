@@ -27,7 +27,7 @@ It is also a real game, and a fun one :)
 
 ## How to play
 
-1. **Gather.** Villagers collect food (berries, then farms), wood (trees), gold (mines) and stone (quarries, for walls, gates and towers). They carry it back to the Town Centre. A Storehouse is a closer drop-off for wood, gold and stone.
+1. **Gather.** Villagers collect food (berries, then farms), wood (trees), gold (mines) and stone (quarries, for walls, gates and towers). They carry it back to the Town Centre. A Storehouse is a closer drop-off for wood, gold and stone, a Mill for food.
 2. **Build.** Houses give +5 population. Barracks train soldiers, farms give food when the berries run out.
 3. **Train an army.** Every unit is strong against some units and weak against others:
 
@@ -52,7 +52,7 @@ Every rule, number and AI behaviour is in the **[game guide](docs/GAME-GUIDE.md)
 |---|---|
 | Select units | left-click, or drag a box |
 | Move, gather, build, attack | right-click |
-| Build, train or research | Q W E R T Y U I O |
+| Build, train or research | Q W E R T Y U I O P |
 | Attack-move | A, then click |
 | Stance: aggressive / defensive / stand ground | Z / X / C |
 | Stop | S |

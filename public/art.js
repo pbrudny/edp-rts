@@ -247,6 +247,51 @@ export function stoneSprite(seed) {
   }
   const S = { c, w, h, ax, ay, scale: SCALE }; cache.set(key, S); return S;
 }
+// mill: a round stone tower with a thatched cone and four sails, on a 2x2 footprint (the client uses it as the `mill` frame).
+// c = colour picture, m = mask (white where the team colour goes: the sail cloth and the pennant). ax, ay = footprint centre (logical px).
+export function millSprite() {
+  if (cache.has("mill")) return cache.get("mill");
+  const w = 150, h = 170, ax = 75, ay = 125;
+  const c = canvas(w * SCALE, h * SCALE), g = c.getContext("2d"), m = canvas(w * SCALE, h * SCALE), mg = m.getContext("2d");
+  g.scale(SCALE, SCALE); mg.scale(SCALE, SCALE);
+  // footprint: packed earth diamond + shadow to the bottom-right
+  g.fillStyle = "rgba(0,0,0,.28)"; g.beginPath(); g.ellipse(ax + 12, ay + 6, 46, 20, 0, 0, 7); g.fill();
+  g.fillStyle = "#8a7354"; g.beginPath(); g.moveTo(ax - 58, ay); g.lineTo(ax, ay - 29); g.lineTo(ax + 58, ay); g.lineTo(ax, ay + 29); g.closePath(); g.fill();
+  g.strokeStyle = "rgba(60,44,28,.5)"; g.lineWidth = 1.5; g.stroke();
+  // grain sacks by the door
+  for (const [x, y] of [[ax - 34, ay + 6], [ax - 26, ay + 12], [ax + 30, ay + 10]]) { g.fillStyle = "#d9c79c"; g.beginPath(); g.ellipse(x, y, 6, 7, 0, 0, 7); g.fill(); g.fillStyle = "#b9a477"; g.fillRect(x - 3, y - 8, 6, 3); }
+  // tower: a slightly tapering stone cylinder
+  const bw = 26, tw = 20, top = ay - 72, base = ay + 4;
+  const tg = g.createLinearGradient(ax - bw, 0, ax + bw, 0); tg.addColorStop(0, "#d4c7ac"); tg.addColorStop(0.45, "#b8aa8d"); tg.addColorStop(1, "#7f7360");
+  g.fillStyle = tg; g.beginPath(); g.moveTo(ax - bw, base); g.lineTo(ax - tw, top); g.lineTo(ax + tw, top); g.lineTo(ax + bw, base); g.ellipse(ax, base, bw, 9, 0, 0, Math.PI); g.closePath(); g.fill();
+  g.strokeStyle = "rgba(60,52,40,.28)"; g.lineWidth = 1;
+  for (let r = 0, y = base - 8; y > top + 4; y -= 8, r++) { const f = (base - y) / (base - top), hw = bw + (tw - bw) * f; g.beginPath(); g.ellipse(ax, y, hw, 4, 0, 0.15, Math.PI - 0.15); g.stroke(); for (let k = -2; k <= 2; k++) { const x = ax + (k + (r % 2 ? 0.5 : 0)) * hw * 0.38; if (Math.abs(x - ax) < hw - 2) { g.beginPath(); g.moveTo(x, y + 3.5); g.lineTo(x, y + 8); g.stroke(); } } }
+  // door + window
+  g.fillStyle = "#3a2716"; g.beginPath(); g.moveTo(ax - 6, base + 8); g.lineTo(ax - 6, base - 6); g.arc(ax, base - 6, 6, Math.PI, 0); g.lineTo(ax + 6, base + 8); g.fill();
+  g.fillStyle = "#2a1f14"; g.fillRect(ax - 3, top + 22, 6, 8); g.fillStyle = "rgba(255,200,110,.45)"; g.fillRect(ax - 2, top + 23, 4, 6);
+  // thatched cone roof
+  const rg = g.createLinearGradient(ax - 26, 0, ax + 26, 0); rg.addColorStop(0, "#c49a55"); rg.addColorStop(1, "#7d5a2c");
+  g.fillStyle = rg; g.beginPath(); g.moveTo(ax - 26, top + 4); g.lineTo(ax, top - 30); g.lineTo(ax + 26, top + 4); g.ellipse(ax, top + 4, 26, 7, 0, 0, Math.PI); g.closePath(); g.fill();
+  g.strokeStyle = "rgba(80,56,24,.45)"; for (let k = -3; k <= 3; k++) { g.beginPath(); g.moveTo(ax, top - 28); g.lineTo(ax + k * 8, top + 8 + (3 - Math.abs(k))); g.stroke(); }
+  // pennant on the roof tip (team colour)
+  g.fillStyle = "#5b4630"; g.fillRect(ax - 1, top - 44, 2, 16);
+  for (const [ctx, col] of [[g, "#d8d0c0"], [mg, "#ffffff"]]) { ctx.fillStyle = col; ctx.beginPath(); ctx.moveTo(ax + 1, top - 44); ctx.lineTo(ax + 13, top - 40); ctx.lineTo(ax + 1, top - 36); ctx.closePath(); ctx.fill(); }
+  // sails: four timber frames with cloth (team colour), hub on the front of the tower
+  const hx = ax, hy = top + 8, L = 50;
+  for (let i = 0; i < 4; i++) {
+    const a = Math.PI / 4 + (i * Math.PI) / 2, dx = Math.cos(a), dy = Math.sin(a) * 0.92, nx = -dy, ny = dx;
+    const p0 = [hx + dx * 9, hy + dy * 9], p1 = [hx + dx * L, hy + dy * L];
+    const quad = (ctx) => { ctx.beginPath(); ctx.moveTo(p0[0], p0[1]); ctx.lineTo(p1[0], p1[1]); ctx.lineTo(p1[0] + nx * 11, p1[1] + ny * 11); ctx.lineTo(p0[0] + nx * 8, p0[1] + ny * 8); ctx.closePath(); };
+    g.fillStyle = "#e6dcc6"; quad(g); g.fill();
+    mg.fillStyle = i % 2 ? "#d8d8d8" : "#ffffff"; quad(mg); mg.fill(); // alternate shades so the sails read as separate blades once tinted
+    g.strokeStyle = "#5a4128"; g.lineWidth = 1; for (let t = 0.25; t < 1; t += 0.25) { const x = p0[0] + (p1[0] - p0[0]) * t, y = p0[1] + (p1[1] - p0[1]) * t; g.beginPath(); g.moveTo(x, y); g.lineTo(x + nx * (8 + 3 * t), y + ny * (8 + 3 * t)); g.stroke(); }
+    mg.strokeStyle = "rgba(0,0,0,.55)"; mg.lineWidth = 1; for (let t = 0.25; t < 1; t += 0.25) { const x = p0[0] + (p1[0] - p0[0]) * t, y = p0[1] + (p1[1] - p0[1]) * t; mg.beginPath(); mg.moveTo(x, y); mg.lineTo(x + nx * (8 + 3 * t), y + ny * (8 + 3 * t)); mg.stroke(); }
+    g.strokeStyle = "#4a3420"; g.lineWidth = 2.2; g.beginPath(); g.moveTo(hx, hy); g.lineTo(p1[0], p1[1]); g.stroke(); // spar, drawn on both so it stays brown
+    mg.save(); mg.globalCompositeOperation = "destination-out"; mg.strokeStyle = "#000"; mg.lineWidth = 2.2; mg.beginPath(); mg.moveTo(hx, hy); mg.lineTo(p1[0], p1[1]); mg.stroke(); mg.restore();
+  }
+  g.fillStyle = "#3b2a18"; g.beginPath(); g.arc(hx, hy, 4, 0, 7); g.fill(); g.fillStyle = "#6e5232"; g.beginPath(); g.arc(hx - 1, hy - 1, 2, 0, 7); g.fill();
+  const S = { c, m, w, h, ax, ay, scale: SCALE }; cache.set("mill", S); return S;
+}
 export function berrySprite(seed) {
   const key = "berry" + (seed % 4);
   if (cache.has(key)) return cache.get(key);
