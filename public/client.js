@@ -83,12 +83,17 @@ function connect(first) {
   ws.onopen = () => first && ws.send(JSON.stringify(first));
   ws.onmessage = (ev) => {
     const m = JSON.parse(ev.data);
-    if (m.t === "error") { if (m.rejoin === false) return rejoinFailed(); $("err").textContent = m.msg; toast(m.msg); if (m.started) $("spectate").classList.add("hint"); }
+    if (m.t === "error") {
+      if (m.rejoin === false) return rejoinFailed(); $("err").textContent = m.msg; toast(m.msg); if (m.started) $("spectate").classList.add("hint");
+      if (!playing && !rejoining && !$("loading").hidden) { $("loading").hidden = true; $("menu").hidden = false; } // a saved game that can't be loaded
+    }
     else if (m.t === "session") saveSession(m);
     else if (m.t === "notice") toast(m.msg);
     else if (m.t === "lobby") showLobby(m);
     else if (m.t === "map") { if (!map) setMap(m); } // a reconnect resends the map of the game we already have
-    else if (m.t === "start") { reconnectUntil = 0; live = !!m.live; startGame(m.me); }
+    else if (m.t === "start") { reconnectUntil = 0; live = !!m.live; canSave = !!m.save; $("saveGame").hidden = !canSave; startGame(m.me); }
+    else if (m.t === "autosave") rememberSave(m.id);
+    else if (m.t === "saved") { rememberSave(m.id); if (!m.auto) toast("Game saved."); }
     else if (m.t === "s") { if (ready) onSnap(m); else pendingSnap = m; }
     else if (m.t === "stats") showStats(m);
     else if (m.t === "chat") addChat(m);
@@ -142,7 +147,7 @@ $("lobbyMap").onchange = () => send({ t: "map", map: $("lobbyMap").value });
 $("watch").onclick = () => connect({ t: "watch", diff: $("diff").value, ais: $("ais").value, speed: 2, map: $("mapSel").value });
 $("spectate").onclick = () => { saveName(); const c = $("joinCode").value.trim().toUpperCase(); if (c.length === 4) connect({ t: "spectate", code: c, name: nameVal() }); else $("err").textContent = "Enter the 4-letter code."; };
 $("speed").onchange = () => send({ t: "speed", speed: +$("speed").value });
-$("playSingle").onclick = () => { saveName(); connect({ t: "single", name: nameVal(), diff: $("diff").value, ais: $("ais").value, peaceful: $("mode").value === "peaceful", map: $("mapSel").value, teams: $("teamsRow").hidden ? "ffa" : $("teams").value }); };
+$("playSingle").onclick = () => { saveName(); connect({ t: "single", owner: browserToken(), name: nameVal(), diff: $("diff").value, ais: $("ais").value, peaceful: $("mode").value === "peaceful", map: $("mapSel").value, teams: $("teamsRow").hidden ? "ffa" : $("teams").value }); };
 $("mode").onchange = $("ais").onchange = () => { // peaceful: the other players are allies, and difficulty doesn't matter
   const p = $("mode").value === "peaceful";
   for (const o of $("ais").options) o.textContent = `${o.value} ${p ? (o.value === "1" ? "ally" : "allies") : o.value === "1" ? "opponent" : "opponents"}`;
@@ -543,6 +548,7 @@ function rightClick(sx, sy, wx, wy) {
 }
 addEventListener("keydown", (e) => {
   if (!playing || e.target.tagName === "INPUT" || e.target.tagName === "SELECT") return;
+  if (canSave && !snap?.over && (e.key === "F5" || ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s"))) { e.preventDefault(); return saveGame(); } // single player: save instead of reload
   const digit = /^Digit(\d)$/.exec(e.code);
   if (digit && me >= 0) return groupKey(e, +digit[1]);
   if (e.key === "Enter" && (me >= 0 || live) && !snap?.over) { e.preventDefault(); return openChat(e.shiftKey && me >= 0); }
@@ -886,10 +892,39 @@ async function loadReplays() {
   $("replayList").innerHTML = list.slice(0, 8).map((r) => `<div class="slot"><span style="flex:1">${r.players.map((p) => `<b style="background:${p.color};display:inline-block;width:9px;height:9px;border-radius:50%"></b> ${esc(p.name)}${(r.winners ?? []).includes(p.name) ? " 👑" : ""}`).join(" &nbsp;")}</span><small style="color:var(--muted)">${r.peaceful ? "peaceful · " : ""}${r.map && r.map !== "lakes" ? esc(MAPS[r.map] ?? "") + " · " : ""}${when(r.date)} · ${r.minutes} min</small><button data-replay="${esc(r.id)}" ${r.playable ? "" : `disabled title="Recorded with an older version of the game"`}>Watch</button></div>`).join("");
   $("replayList").querySelectorAll("[data-replay]").forEach((b) => (b.onclick = () => watchReplay(b.dataset.replay)));
 }
+// ------------------------------------------------------------------ single-player saves (ids kept in this browser only)
+let canSave = false, lastSave = 0;
+const browserToken = () => { try { let t = localStorage.getItem("er-browser"); if (!t) { t = crypto.randomUUID(); localStorage.setItem("er-browser", t); } return t; } catch { return ""; } };
+const saveIds = () => { try { const v = JSON.parse(localStorage.getItem("er-saves")); return Array.isArray(v) ? v.filter((x) => typeof x === "string") : []; } catch { return []; } };
+const setSaveIds = (ids) => { try { localStorage.setItem("er-saves", JSON.stringify(ids.slice(-20))); } catch {} };
+const rememberSave = (id) => { if (typeof id === "string") setSaveIds([...saveIds().filter((x) => x !== id), id]); };
+function saveGame() {
+  if (!canSave || snap?.over || Date.now() - lastSave < 1000) return;
+  lastSave = Date.now(); send({ t: "save" });
+}
+$("saveGame").onclick = saveGame;
+async function loadSaves() { // the "Continue" list: only saves made in this browser
+  const ids = saveIds();
+  let list = [];
+  if (ids.length) try { list = await (await fetch(`/api/saves?ids=${ids.map(encodeURIComponent).join(",")}`)).json(); } catch { return; }
+  setSaveIds(ids.filter((id, i) => i === ids.length - 1 || list.some((x) => x.id === id))); // forget saves the server no longer has (the newest id may be an autosave still being written)
+  list.sort((a, b) => b.savedAt - a.savedAt);
+  $("saves").hidden = !list.length;
+  const when = (d) => new Date(d).toLocaleString(undefined, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
+  const DIFF = { easy: "Easy", normal: "Normal", hard: "Hard" };
+  $("saveList").innerHTML = list.map((x) => `<div class="slot"><span style="flex:1">${esc(MAPS[x.map] ?? x.map)} <small style="color:var(--muted)">· ${x.peaceful ? "peaceful" : esc(DIFF[x.diff] ?? "")} · ${x.players.length - 1} ${x.peaceful ? "ally" : "opponent"}${x.players.length > 2 ? "s" : ""} · ${fmtClock(Math.round(x.minutes * 60))} game time · ${when(x.savedAt)}${x.auto ? " · autosave" : ""}</small></span><button data-load="${esc(x.id)}" ${x.playable ? "" : `disabled title="Saved with an older version of the game"`}>Load</button><button data-del="${esc(x.id)}">Delete</button></div>`).join("");
+  $("saveList").querySelectorAll("[data-load]").forEach((b) => (b.onclick = () => { saveName(); $("err").textContent = ""; $("menu").hidden = true; $("loading").hidden = false; connect({ t: "load", id: b.dataset.load, owner: browserToken() }); }));
+  $("saveList").querySelectorAll("[data-del]").forEach((b) => (b.onclick = async () => {
+    if (b.dataset.arm !== "1") { b.dataset.arm = "1"; b.textContent = "Sure?"; return; }
+    try { await fetch(`/api/saves/${encodeURIComponent(b.dataset.del)}`, { method: "DELETE", headers: { "X-Owner": browserToken() } }); } catch {}
+    setSaveIds(saveIds().filter((x) => x !== b.dataset.del)); loadSaves();
+  }));
+}
+
 const qs = new URLSearchParams(location.search), qsReplay = qs.get("replay"), qsJoin = (qs.get("join") ?? "").toUpperCase().replace(/[^A-Z]/g, "").slice(0, 4);
 if (qsReplay) setTimeout(() => watchReplay(qsReplay), 300);
 else {
-  loadReplays(); loadLobbies(); setInterval(loadLobbies, 4000);
+  loadReplays(); loadSaves(); loadLobbies(); setInterval(loadLobbies, 4000);
   if (qsJoin.length === 4) { // invite link: code filled in, the player only adds a name and presses Join
     $("joinCode").value = qsJoin; $("inviteCode").textContent = qsJoin; $("invite").hidden = false;
     setTimeout(() => ($("name").value ? $("join") : $("name")).focus(), 100);

@@ -11,6 +11,7 @@ import { extname } from "node:path";
 import { randomUUID, createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { WebSocketServer } from "ws";
 import { createGame, step, command, snapshot, mapInfo, gameStats, TICK, MAPS } from "./shared/sim.js";
+import { makeSave, newGame, fastForward } from "./shared/savegame.js";
 
 const PORT = Number(process.env.PORT ?? 3000);
 const BROKER = process.env.BROKER_URL;
@@ -23,6 +24,10 @@ const SIM_HASH = createHash("sha256").update(readFileSync(new URL("./shared/sim.
 const REPLAYS = (process.env.DATA_DIR ?? new URL("./data", import.meta.url).pathname) + "/replays";
 const MAX_REPLAYS = 200;
 mkdirSync(REPLAYS, { recursive: true });
+// single-player saves: setup + recorded commands up to the saved tick (shared/savegame.js); tied to a browser token, 20 per browser
+const SAVES = (process.env.DATA_DIR ?? new URL("./data", import.meta.url).pathname) + "/saves";
+const MAX_SAVES = 20, AUTOSAVE_TICKS = 1200; // autosave every 2 minutes of game time
+mkdirSync(SAVES, { recursive: true });
 
 // ------------------------------------------------------------------ broker publisher (queue + batch, one request in flight)
 const queue = [];
@@ -79,6 +84,39 @@ async function finish(room) { // game over (or replay end): stats + replay link 
   sendRoom(room, m);
 }
 
+// ------------------------------------------------------------------ single-player saves
+const saves = new Map(); // id -> { summary, owner, savedAt, version, tick, auto }
+const saveId = () => randomBytes(6).toString("base64url"); // 8 chars
+const SAVE_ID = /^[\w-]{8}$/;
+const ownerOf = (token) => createHash("sha256").update("er-save:" + String(token ?? "")).digest("hex").slice(0, 16);
+async function loadSaves() {
+  for (const f of await readdir(SAVES)) {
+    if (!f.endsWith(".json")) continue;
+    try { const r = JSON.parse(await readFile(`${SAVES}/${f}`, "utf8")); saves.set(r.id, { summary: r.summary, owner: r.owner, savedAt: r.savedAt, version: r.version, tick: r.tick, auto: !!r.auto }); } catch {}
+  }
+}
+const saveInfo = (id, x) => ({ id, ...x.summary, savedAt: x.savedAt, auto: x.auto, playable: x.version === SIM_HASH });
+// write the game to DATA_DIR/saves/<id>.json; the sim is paused (tickRoom skips) while the file is written
+async function writeSave(room, auto) {
+  const s = room.sim;
+  if (!room.single || !s || s.over || room.saving || room.loading || !s.players[0]?.alive) return null;
+  const id = auto ? room.autoId : saveId(), savedAt = Date.now();
+  room.saving = true;
+  try {
+    const save = { ...makeSave({ id, version: SIM_HASH, room, savedAt }), owner: room.owner, auto: !!auto };
+    await writeFile(`${SAVES}/${id}.json`, JSON.stringify(save));
+    saves.set(id, { summary: save.summary, owner: room.owner, savedAt, version: SIM_HASH, tick: save.tick, auto: !!auto });
+    const mine = [...saves].filter(([, x]) => x.owner === room.owner).sort((a, b) => b[1].savedAt - a[1].savedAt);
+    for (const [old] of mine.slice(MAX_SAVES)) { saves.delete(old); unlink(`${SAVES}/${old}.json`).catch(() => {}); }
+    return id;
+  } catch (e) { console.warn("save failed", e.message); return null; }
+  finally { room.saving = false; }
+}
+async function autosave(room) {
+  const id = await writeSave(room, true), slot = room.slots[0];
+  if (id && slot?.ws?.readyState === 1) slot.ws.send(JSON.stringify({ t: "saved", id, auto: true }));
+}
+
 // ------------------------------------------------------------------ rooms
 const rooms = new Map();
 const code = () => { const A = "ABCDEFGHJKLMNPQRSTUVWXYZ"; let c; do { c = Array.from({ length: 4 }, () => A[(Math.random() * A.length) | 0]).join(""); } while (rooms.has(c)); return c; };
@@ -105,12 +143,12 @@ const freeAiName = (room) => AI_NAMES.find((n) => !room.slots.some((x) => x.name
 function seat(room, slot) { slot.token = randomUUID(); slot.ws.send(JSON.stringify({ t: "session", code: room.code, token: slot.token })); }
 function sendRoom(room, msg) { const m = JSON.stringify(msg); for (const s of room.slots) if (s.ws?.readyState === 1) s.ws.send(m); for (const w of room.watchers ?? []) if (w.readyState === 1) w.send(m); }
 
-function startRoom(room, seed) {
-  room.sim = createGame({ seed, map: mapOf(room.mapType), peaceful: !!room.peaceful, players: room.slots.map((s, i) => ({ name: s.name, ai: s.ai, team: s.team ?? i })) });
+function startRoom(room, seed, loaded) { // loaded: { sim, rec } of a single-player save, already fast-forwarded
+  room.sim = loaded?.sim ?? createGame({ seed, map: mapOf(room.mapType), peaceful: !!room.peaceful, players: room.slots.map((s, i) => ({ name: s.name, ai: s.ai, team: s.team ?? i })) });
   room.id = randomUUID().replace(/-/g, "").slice(0, 10);
-  room.rec = []; // [tick, player, command]
+  room.rec = loaded?.rec ?? []; // [tick, player, command]; a loaded game keeps recording after the saved commands
   const map = JSON.stringify(mapInfo(room.sim));
-  room.slots.forEach((s, i) => { if (s.ws?.readyState === 1) { s.ws.send(map); s.ws.send(JSON.stringify({ t: "start", me: i })); } });
+  room.slots.forEach((s, i) => { if (s.ws?.readyState === 1) { s.ws.send(map); s.ws.send(JSON.stringify({ t: "start", me: i, save: !!room.single })); } });
   room.map = map;
   for (const w of room.watchers ?? []) if (w.readyState === 1) { w.send(map); w.send(JSON.stringify({ t: "start", me: -1 })); }
   room.timer = setInterval(() => tickRoom(room), TICK * 1000);
@@ -123,6 +161,7 @@ function tickRoom(room) {
   });
   const humans = room.slots.filter((x) => !x.ai);
   if (!room.replay && humans.length && humans.every((x) => x.leftAt && !x.gone)) return; // every human dropped out: pause until one is back
+  if (room.saving) return; // a save is being written: pause
   for (const [pid, c] of room.inbox.splice(0)) {
     if (c.ids !== undefined && (!Array.isArray(c.ids) || c.ids.length > 200 || !c.ids.every(Number.isInteger))) continue;
     for (const f of ["x", "y", "x2", "y2"]) if (c[f] !== undefined) c[f] = Number(c[f]) || 0;
@@ -147,6 +186,7 @@ function tickRoom(room) {
   }
   room.slots.forEach((slot, i) => { if (slot.ws?.readyState === 1) slot.ws.send(JSON.stringify(snapshot(s, i))); });
   if (room.watchers?.length) { const m = JSON.stringify(snapshot(s, -1)); for (const w of room.watchers) if (w.readyState === 1) w.send(m); }
+  if (room.single && s.tick % AUTOSAVE_TICKS === 0 && !s.over) autosave(room);
   if (s.over && !room.endAt) { room.endAt = Date.now() + (room.replay ? 60000 : 30000); finish(room); }
   const anyone = room.slots.some((x) => x.ws?.readyState === 1 || (x.leftAt && !x.gone)) || room.watchers?.some((w) => w.readyState === 1);
   if ((room.endAt && Date.now() > room.endAt) || !anyone) closeRoom(room);
@@ -213,6 +253,17 @@ const server = createServer(async (req, res) => {
   if (url.pathname === "/health") return res.end("ok");
   if (url.pathname === "/api/me" || url.pathname.startsWith("/auth/")) return authRoute(req, res, url);
   if (url.pathname === "/api/lobbies") return res.writeHead(200, { "Content-Type": "application/json", "Cache-Control": "no-cache" }).end(JSON.stringify(lobbies()));
+  if (url.pathname === "/api/saves") { // only the saves whose ids this browser knows (no listing of other people's saves)
+    const ids = (url.searchParams.get("ids") ?? "").split(",").filter((id) => SAVE_ID.test(id) && saves.has(id)).slice(0, MAX_SAVES * 2);
+    return res.writeHead(200, { "Content-Type": "application/json", "Cache-Control": "no-store" }).end(JSON.stringify(ids.map((id) => saveInfo(id, saves.get(id)))));
+  }
+  if (url.pathname.startsWith("/api/saves/") && req.method === "DELETE") { // owner only (X-Owner: the browser token)
+    const id = url.pathname.slice("/api/saves/".length), x = SAVE_ID.test(id) ? saves.get(id) : null;
+    if (!x) return res.writeHead(404).end();
+    if (x.owner !== ownerOf(req.headers["x-owner"])) return res.writeHead(403).end();
+    saves.delete(id); unlink(`${SAVES}/${id}.json`).catch(() => {});
+    return res.writeHead(204).end();
+  }
   if (url.pathname === "/api/replays") return res.writeHead(200, { "Content-Type": "application/json", "Cache-Control": "no-cache" }).end(JSON.stringify(replays.slice(0, 50)));
   let path = url.pathname === "/" ? "/public/index.html" : url.pathname;
   if (path.startsWith("/shared/")) path = path; else if (!path.startsWith("/public/")) path = "/public" + path;
@@ -244,6 +295,12 @@ wss.on("connection", (ws, req) => {
     let m; try { m = JSON.parse(raw); } catch { return; }
     if (m.t === "ping") return;
     if (room) pid = room.slots.findIndex((s) => s.ws === ws); // slots can shift while in the lobby
+    if (m.t === "save") { // single player: save now (the human only)
+      if (!room?.single || pid !== 0 || !room.sim) return;
+      if (room.sim.over || !room.sim.players[0]?.alive) return reply({ t: "error", msg: "The game is over, there is nothing to save." });
+      writeSave(room, false).then((id) => reply(id ? { t: "saved", id } : { t: "error", msg: "Couldn't save the game." }));
+      return;
+    }
     if (m.t === "cmd") { if (room?.sim && pid >= 0 && m.c && typeof m.c === "object") room.inbox.push([pid, m.c]); return; }
     if (m.t === "chat" && room && pid >= 0) { // flood guard: 5 messages per 5 s
       if (now - lastChat > 5000) { lastChat = now; chatN = 0; } if (++chatN > 5) return reply({ t: "notice", msg: "Slow down a little." });
@@ -270,7 +327,7 @@ wss.on("connection", (ws, req) => {
         const slot = r.slots[i], old = slot.ws;
         slot.ws = ws; slot.leftAt = null; room = r; pid = i;
         if (old && old !== ws && old.readyState === 1) old.close(4000, "replaced"); // the game was opened in another tab
-        ws.send(r.map); ws.send(JSON.stringify({ t: "start", me: i }));
+        ws.send(r.map); ws.send(JSON.stringify({ t: "start", me: i, save: !!r.single }));
         notice(r, `${slot.name} is back.`);
         break;
       }
@@ -313,11 +370,36 @@ wss.on("connection", (ws, req) => {
         if (rooms.size >= MAX_ROOMS) return reply({ t: "error", msg: "Server is full, try again later." });
         const diff = ["easy", "normal", "hard"].includes(m.diff) ? m.diff : "normal";
         const n = Math.min(3, Math.max(1, Number(m.ais) || 1));
-        room = { code: code(), slots: [{ name: nameOf(m.name), ws }], inbox: [], peaceful: !!m.peaceful, mapType: mapOf(m.map) };
+        room = { code: code(), slots: [{ name: nameOf(m.name), ws }], inbox: [], peaceful: !!m.peaceful, mapType: mapOf(m.map), single: true, owner: ownerOf(m.owner), autoId: saveId(), teams: m.teams === "ally" ? "ally" : "ffa" };
         for (let i = 0; i < n; i++) room.slots.push({ name: AI_NAMES[i] + (room.peaceful ? "" : " AI"), ai: diff });
         // "ally": you and the first computer player against the rest
         room.slots.forEach((x, i) => (x.team = m.teams === "ally" && n >= 2 ? (i < 2 ? 0 : 1) : i));
         rooms.set(room.code, room); pid = 0; seat(room, room.slots[0]); startRoom(room);
+        reply({ t: "autosave", id: room.autoId }); // the client keeps the id, so the autosave shows up under Continue
+        break;
+      }
+      case "load": { // continue a saved single-player game: rebuild it from the setup, fast-forward the commands, then go on live
+        if (rooms.size >= MAX_ROOMS) return reply({ t: "error", msg: "Server is full, try again later." });
+        const id = String(m.id ?? "");
+        if (!SAVE_ID.test(id) || !saves.has(id)) return reply({ t: "error", msg: "Saved game not found." });
+        const r = { code: code(), slots: [], inbox: [], single: true, loading: true };
+        rooms.set(r.code, r); room = r; pid = 0;
+        readFile(`${SAVES}/${id}.json`, "utf8").then((txt) => {
+          const save = JSON.parse(txt), st = save.setup;
+          if (save.version !== SIM_HASH) throw Object.assign(new Error("old version"), { msg: "This game was saved with an older version of the game and can't be loaded." });
+          r.slots = st.players.map((p, i) => (i === 0 ? { name: p.name, ws, team: p.team } : { name: p.name, ai: p.ai, team: p.team }));
+          Object.assign(r, { peaceful: !!st.peaceful, mapType: mapOf(st.map), owner: save.owner ?? ownerOf(m.owner), autoId: st.autoId ?? saveId(), teams: st.teams });
+          const sim = newGame(st), cmds = save.cmds;
+          let i = 0;
+          const chunk = () => { // a few hundred ticks at a time, so the other rooms keep running
+            if (rooms.get(r.code) !== r || ws.readyState !== 1) return rooms.delete(r.code);
+            try { i = fastForward(sim, cmds, i, save.tick, 300); } catch { rooms.delete(r.code); room = null; return reply({ t: "error", msg: "This saved game couldn't be loaded." }); }
+            if (sim.tick < save.tick && !sim.over) return setImmediate(chunk);
+            r.loading = false; seat(r, r.slots[0]); startRoom(r, st.seed, { sim, rec: cmds });
+            reply({ t: "autosave", id: r.autoId });
+          };
+          chunk();
+        }).catch((e) => { rooms.delete(r.code); room = null; reply({ t: "error", msg: e.msg ?? "Saved game not found." }); });
         break;
       }
       case "create":
@@ -372,6 +454,7 @@ wss.on("connection", (ws, req) => {
       const i = room.slots.findIndex((s) => s.ws === ws);
       if (i >= 0 && !room.sim.over) { // keep the slot for GRACE; tickRoom resigns for them if they don't rejoin
         const slot = room.slots[i]; slot.ws = null; slot.leftAt = Date.now();
+        if (room.single) writeSave(room, true); // single player: autosave when the human leaves
         if (room.sim.players[i]?.alive) notice(room, `${slot.name} lost connection. Waiting up to 60 s for them to come back…`);
       } else if (i >= 0) room.slots[i].ws = null;
     }
@@ -379,4 +462,5 @@ wss.on("connection", (ws, req) => {
 });
 
 await loadReplays();
+await loadSaves();
 server.listen(PORT, () => console.log(`Ember Realms on :${PORT}, events -> ${BROKER ? TOPIC : "(broker off)"}, GitHub login ${LOGIN_ON ? "required" : "off"}`));
