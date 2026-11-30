@@ -23,7 +23,7 @@ A multi-agent loop that plays the game headless, finds problems, plans small tas
 ## Commands
 
 ```bash
-node loop/playtest.mjs [--games 48] [--minutes 25] [--out FILE]   # metrics only, no LLM (~17 s for 50 games)
+node loop/playtest.mjs [--games 10] [--minutes 25] [--out FILE]   # metrics only, no LLM (~17 s for 50 games)
 node loop/gates.mjs [--json]                                      # all hard gates (~20 s)
 
 node loop/orchestrator.mjs status

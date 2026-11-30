@@ -116,7 +116,7 @@ function agent(name, prompt, cwd) {
 }
 
 // ---------- playtest / gates ----------
-function playtest(cwd = ROOT, games = 48) {
+function playtest(cwd = ROOT, games = 10) {
   const out = join(cwd, "reports", `playtest-${Date.now()}.json`);
   const r = sh("node", ["loop/playtest.mjs", "--games", String(games), "--quiet", "--out", out], cwd);
   if (!r.ok) throw new Error("playtest failed: " + (r.err || r.out).slice(-1500));
